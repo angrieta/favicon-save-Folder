@@ -47,10 +47,11 @@ function hydrateCatalog(group, pack) {
     row.initials=choseong(row.company.replace(/\s+/g,''));
     indexRow(row);row.linkedCategory=fields.links?.[row.slug]?.category;state.rows.push(row); state.rowBySlug.set(row.slug,row); return row;
   });
+  const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   const items=pack.items.map(values=>{
     const item=Object.fromEntries(fields.itemFields.map((key,i)=>[key,values[i+1]]));
     item.row=rows[values[0]]; item.ratio=item.width&&item.height?item.width/item.height:1;
-    item.formatGroup=formatGroup(item.format); item.jitter=hashString(item.key)%1000;
+    item.formatGroup=formatGroup(item.format); item.jitter=hashString(item.key+day)%1000;
     item.analysis=null; item.sourceUrl=''; item.sourcePage=''; item.bytes=0; item.dhash=''; item.region=null;
     item.dateLabel=item.kind==='showcase'?'GDWEB 선정일':'수집 날짜'; item._catalogGroup=group.id;
     indexItem(item);
@@ -122,10 +123,11 @@ async function loadPackedLibrary() {
   try {
     catalogRuntime.manifest=await fetchJson('catalog/manifest.json?v=24');
     const itemKey=readUrl();
-    loadEdition();
+    const reading=loadFeed();
     if(catalogRuntime.manifest.ocrFile)try{
       catalogRuntime.manifest.ocr=await cachedCatalogFile(catalogRuntime.manifest.ocrFile.path);
     }catch{toast("화면 글자 색인을 읽지 못했습니다.","error")}
+    await reading;
     await refreshCatalogView();
     updateSyncDialog();
     if(itemKey&&findOrigin(itemKey)) await openViewer([findOrigin(itemKey)],0);
@@ -136,6 +138,7 @@ async function loadPackedLibrary() {
 }
 
 function coverageOf(row) {
+  if(row.collection==='feed')return {captures:false,materials:false,label:row.sub+' · '+row.featuredDate};
   const captures=row.items.some(item=>item.kind==='layout'&&['page','hero'].includes(item.part));
   const materials=row.items.some(item=>item.kind!=='showcase'&&item.kind!=='layout');
   return {captures,materials,label:captures?'수집 화면 '+(row.items.find(i=>i.part==='page'&&!i.archived)?.date||'').slice(0,7).replace('-','.'):materials?'원본 소재 보유':row.collection==='gdweb'?'선정 화면만 보유':'이미지 미수집'};
@@ -152,7 +155,7 @@ function renderCoverage(row) {
 
 function renderCollectionSummary() {
   // Update totals only when the scope changes.
-  const id=[state.rows.length,state.collection,state.brand,state.featuredGroup,state.featuredYear,state.materialOnly,state.following,studioPrefs.follow.join()].join('|');
+  const id=[state.rows.length,state.collection,state.brand,state.feedSource,state.feedDays,state.freshOnly,state.freshOnly&&feed.seen.size,state.featuredGroup,state.featuredYear,state.materialOnly,state.following,studioPrefs.follow.join()].join('|');
   if(renderCollectionSummary.scope===id)return;renderCollectionSummary.scope=id;
   const rows=state.rows.filter(row=>inCollection(row)&&(!state.brand||row.slug===state.brand));
   const live=rows.flatMap(row=>row.items).filter(item=>!item.archived);
@@ -161,12 +164,12 @@ function renderCollectionSummary() {
   elements.summary.replaceChildren(...stats.map(([name,value,glyph])=>{
     const cell=make('div','summary-cell');const dt=make('dt');dt.append(icon(glyph),name);cell.append(dt,make('dd','',numberFormat(value)));return cell;
   }));
-  $('#summary-scope').textContent=state.brand?(state.rowBySlug.get(state.brand)?.company||'선택한 사이트'):state.collection==='gdweb'?'GDWEB 컬렉션':state.collection==='brands'?'브랜드 컬렉션':'전체 라이브러리';
+  $('#summary-scope').textContent=state.brand?(state.rowBySlug.get(state.brand)?.company||'선택한 사이트'):state.collection==='gdweb'?'GDWEB 컬렉션':state.collection==='brands'?'브랜드 컬렉션':state.collection==='feed'?'새 자료':'전체 라이브러리';
   $('#summary-filter-note').textContent=state.brand?'선택한 사이트 기준':[state.materialOnly?'소재 보유 사이트':'',state.featuredYear!=='all'?`${state.featuredYear}년`:'',state.featuredGroup!=='all'?state.featuredGroup:''].filter(Boolean).join(' · ')||'전체 기록 기준';
   const materialCount=rows.filter(r=>coverageOf(r).materials).length;
-  const gd=rows.filter(r=>r.collection==='gdweb');
+  const gd=rows.filter(r=>r.collection==='gdweb'),updates=rows.filter(r=>r.collection==='feed').length;
   const hints=gd.length?' · 태그 '+numberFormat(gd.filter(r=>r.tags.length).length)+'건 · 크기 미확인 '+numberFormat(live.filter(i=>!i.width).length)+'개':'';
-  $('#summary-footnote').textContent=numberFormat(rows.length-gd.length)+'개 브랜드 · 선정 '+numberFormat(gd.length)+'건'+hints+' · '+`${numberFormat(materialCount)}곳에서 개별 소재를 볼 수 있어요`;
+  $('#summary-footnote').textContent=numberFormat(rows.length-gd.length-updates)+'개 브랜드 · 새 자료 '+updates+'건 · 선정 '+numberFormat(gd.length)+'건'+hints+' · '+`${numberFormat(materialCount)}곳에서 개별 소재를 볼 수 있어요`;
   $('#summary-materials').setAttribute('aria-pressed',String(state.materialOnly));
   state.archivedCount=rows.flatMap(r=>r.items).filter(i=>i.archived).length;
 }

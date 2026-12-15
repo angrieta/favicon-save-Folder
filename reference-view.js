@@ -1,11 +1,12 @@
 let viewerTicket=0;
 async function prepareItem(i){
+  if(i.feedId)return;
   await ensureAllRows();
   await Promise.all([ensureCatalogDetails([i._catalogGroup]),ensureCatalogColors(),loadSignatures()]);
 }
 function previewSource(img,item,host){
   const src=tileSrc(item);
-  if(studioPrefs.lite&&/^https?:/.test(src)){img.hidden=true;host.append(make('span','preview-fallback','외부 이미지 · 열어서 확인'));return}
+  if(studioPrefs.lite&&!item.feedId&&/^https?:/.test(src)){img.hidden=true;host.append(make('span','preview-fallback','외부 이미지 · 열어서 확인'));return}
   img.src=src;
 }
 function showBroken(host,i){

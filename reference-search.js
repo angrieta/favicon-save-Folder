@@ -10,7 +10,7 @@ const QUERY_GROUPS = {
   kind:{
     button:"버튼 CTA button 버튼류",layout:"레이아웃 layout",logo:"로고 logo",
     banner:"배너 banner",icon:"아이콘 icon 메뉴아이콘",social:"og 소셜공유",
-    favicon:"파비콘 favicon",appicon:"앱아이콘 appicon",showcase:"선정작 선정화면",photo:"사진 콘텐츠",graphic:"그래픽"
+    favicon:"파비콘 favicon",appicon:"앱아이콘 appicon",showcase:"선정작 선정화면 디자인사례",photo:"사진 콘텐츠",graphic:"그래픽"
   },
   part:{
     hero:"히어로 hero 첫화면 메인화면",page:"전체페이지 전체화면 풀페이지",nav:"내비게이션 네비게이션 gnb 햄버거 메뉴",
@@ -132,17 +132,22 @@ function mixResults(items){
   // One asset per brand in the first spread. Fill empty slots from the remaining queue.
   let order=['hero','section','showcase','hero','section','button','nav','showcase','section','logo','hero','button'];
   const used=new Set(),leaders=[],seen=new Set();
-  for(const slug of ['and-walsh','gdweb-26289','point-of-view','gdweb-26347']){
-    const i=items.find(j=>j.row.slug===slug&&(j.part==='hero'||j.kind==='showcase')&&j.variant==='desktop'&&j.thumb);
-    if(i){used.add(i);seen.add(slug);leaders.push(i)}
+  const featured=state.collection==='all'?feed.featured:null;
+  if(state.collection==='all'&&feed.items.length){
+    const available=new Set(items.filter(i=>i.feedId&&!featured?.has(i)));
+    for(const i of feed.items){
+      if(!available.has(i)||feed.seen.has(i.feedId))continue;
+      used.add(i);seen.add(i.row.slug);leaders.push(i);
+      if(leaders.length===2)break;
+    }
   }
   for(const kind of order){
-    const nominee=items.find(i=>(i.part||i.kind)===kind&&!seen.has(i.row.slug)&&(!isExternalPath(i)||i.thumb)&&i.width>0);
+    const nominee=items.find(i=>!featured?.has(i)&&(i.part||i.kind)===kind&&!seen.has(i.row.slug)&&(!isExternalPath(i)||i.thumb)&&i.width>0);
     if(nominee){used.add(nominee);seen.add(nominee.row.slug);leaders.push(nominee)}
   }
   // Keep long runs of a single asset type out of subsequent screens as well.
   const lanes=new Map();
-  for(const i of items)if(!used.has(i)){
+  for(const i of items)if(!used.has(i)&&!featured?.has(i)){
     const lane=i.part||i.kind;
     if(!lanes.has(lane))lanes.set(lane,[]);
     lanes.get(lane).push(i);

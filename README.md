@@ -2,12 +2,21 @@
 
 국내외 유명 회사 공식 웹사이트의 레이아웃, 헤더·푸터·카드·섹션 같은 화면 구성 요소, 버튼, 로고, 배너, 아이콘, 포인트 컬러를 회사와 업종별로 모은 정적 웹 라이브러리입니다.
 
-## 레퍼런스 탐색과 영감 노트 (2026-12-15)
+## 매일 들어오는 [새 자료](https://angrieta.github.io/favicon-save-Folder/?collection=feed)
+
+[GitHub Actions](https://github.com/angrieta/favicon-save-Folder/actions/workflows/reference-feed.yml)가 한국 시간 매일 오전 7시 17분에 [Siteinspire](https://www.siteinspire.com/websites/feed), [Minimal Gallery](https://minimal.gallery/feed/), [One Page Love](https://onepagelove.com/feed), [CSS Winner](https://www.csswinner.com/feed), [디자인플러스](https://design.co.kr/feed/)의 공개 RSS를 확인합니다. 새로 발행된 작업이 없으면 확인 시각만 갱신합니다. 실행 시각은 GitHub 대기 상황에 따라 달라질 수 있습니다.
+
+- 출처별로 한 번에 최대 12개를 검사합니다. 링크, 정규화한 제목, 이미지 해시로 중복을 거르고, 실제로 열리는 미리보기와 출처 링크를 저장합니다. 각 자료의 발행일과 라이브러리에 추가된 날을 구분합니다.
+- 데이터는 [daily-feed 브랜치](https://github.com/angrieta/favicon-save-Folder/tree/daily-feed)에 누적합니다. 사이트는 실행 시 최신 목록을 읽습니다. 연결이 끊기면 배포에 포함한 초기 127건을 이용할 수 있습니다. 일부 출처가 실패해도 기존 항목을 보존하고, 모든 출처가 실패하면 발행을 건너뜁니다.
+- 첫 화면은 최근 작업 중 아직 열지 않은 자료를 우선합니다. [안 본 자료만](https://angrieta.github.io/favicon-save-Folder/?collection=feed&unread=1)은 현재 브라우저의 열람 기록을 사용합니다. 출처와 최근 7일 또는 30일을 함께 고를 수 있습니다. 검색 모음, 참고 서비스, 수집 현황은 탐색의 검색 모음에서 엽니다.
+- 수동 갱신은 저장소 Actions의 Daily design references에서 Run workflow를 실행합니다. 사이트의 새로고침은 발행된 목록을 다시 읽습니다. 예약은 `.github/workflows/reference-feed.yml`의 `17 22 * * *` UTC 설정으로 조정합니다. 출처 변경 시 `update_feed.py`와 `reference-feed.js` 양쪽의 호스트 목록을 함께 수정합니다.
+
+## 레퍼런스 탐색 (2026-12-15)
 
 [탐색](https://angrieta.github.io/favicon-save-Folder/) · [검색 모음](https://angrieta.github.io/favicon-save-Folder/?notes=search) · [참고 서비스](https://angrieta.github.io/favicon-save-Folder/?notes=services) · [수집 현황](https://angrieta.github.io/favicon-save-Folder/?notes=quality)
 
 - 검색창에서 `금융 모바일 버튼`, `토스 뱅크`, `#0033ff`를 입력해 보세요. 따옴표로 감싸면 유형이나 기기 이름도 일반 문구로 찾습니다. 화면 속 글자 검색은 한국어 인식 결과가 있는 131개 첫 화면에 적용됩니다. 자동 인식은 일부 글자를 놓칠 수 있습니다.
-- 영감 노트는 세 가지 주제를 매주 순환합니다. 18개 검색 모음과 12개 외부 서비스가 있으며, 필터에서 브랜드와 GDWEB을 전환할 수 있습니다. GDWEB 업종은 동일한 호스트로 연결할 수 있던 기록에만 적용했습니다.
+- 18개 검색 모음과 12개 외부 서비스가 있으며, 필터에서 브랜드와 GDWEB을 전환할 수 있습니다. GDWEB 업종은 동일한 호스트로 연결할 수 있던 기록에만 적용했습니다.
 - 화면 비교에서 해당 캡처에 좌표가 있으면 첫 입력 폼이나 푸터로 이동할 수 있습니다. 이미지로 찾기는 로컬 기기에서 색과 밝기 패턴을 비교합니다. 인물이나 개체를 식별하지 않습니다.
 - 보관함에 찜과 보드가 모입니다. 보드 순서는 기기 간 동기화에 포함되며 개인 메모는 브라우저와 백업 파일에만 남습니다. 검색 및 관심 브랜드는 브라우저에 저장합니다. 전달용 HTML은 이미지와 원본을 인터넷으로 불러옵니다. 외부 원본은 연결 상태에 따라 미리보기만 볼 수 있습니다.
 - `studio-supplement.json`은 32개 브랜드의 PC·모바일 화면 64장과 첫 화면 64장, `brand-links.json`은 업종 연결, `screen-text.json`은 인식 단어와 캡처상의 좌표입니다. 재수집 시 같은 경로의 항목을 중복 추가하지 않도록 세 파일도 갱신하세요.

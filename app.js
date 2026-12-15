@@ -3,7 +3,7 @@
 const KINDS = [
   { id: "all", label: "전체" },
   { id: "layout", label: "레이아웃", hint: "전체 페이지, 첫 화면, 헤더, 네비게이션, 섹션, 카드, 푸터, 플로팅, 팝업" },
-  { id: "showcase", label: "선정 당시 화면", hint: "GDWEB에서 소개한 개별 웹사이트의 이미지" },
+  { id: "showcase", label: "디자인 사례", hint: "새 자료와 GDWEB에 소개된 디자인" },
   { id: "button", label: "버튼", hint: "채움·라인 버튼을 스타일별로 하나씩" },
   { id: "banner", label: "배너", hint: "메인 비주얼, 프로모션, 캠페인 영역" },
   { id: "logo", label: "로고", hint: "헤더, 푸터, 구조화 데이터의 로고" },
@@ -218,7 +218,7 @@ const elements = {
 };
 
 const DEFAULT_FILTERS = {
-  unseen:null, study:false, purpose:"", unknown:false, includeEmpty:false, following:false,
+  feedSource:"", feedDays:0, freshOnly:false, unseen:null, study:false, purpose:"", unknown:false, includeEmpty:false, following:false,
   collection: "all", featuredGroup: "all", featuredYear: "all", materialOnly: false,
   view: "wall",
   q: "",
@@ -750,13 +750,20 @@ function readUrl() {
   const params = new URLSearchParams(window.location.search);
   Object.assign(state, structuredClone(DEFAULT_FILTERS));
   state.view = VIEWS.includes(params.get("view")) ? params.get("view") : "wall";
-  state.collection = ["all", "brands", "gdweb"].includes(params.get("collection")) ? params.get("collection") : "all";
+  state.collection = ["all", "brands", "gdweb", "feed"].includes(params.get("collection")) ? params.get("collection") : "all";
   state.featuredGroup = ["국내 웹", "해외 웹", "일본 웹", "모바일"].includes(params.get("group")) ? params.get("group") : "all";
   state.featuredYear = /^20\d{2}$/.test(params.get("year") || "") ? params.get("year") : "all";
   state.materialOnly = params.get("materials") === "1";
   state.visual=null;
-  state.study=params.has("notes");
-  studyTab=['search','services','quality'].includes(params.get("notes"))?params.get("notes"):'week';
+  const notes=params.get("notes");
+  state.study=['search','services','quality'].includes(notes);
+  studyTab=state.study?notes:'search';
+  if(notes&&!state.study){state.collection='feed';state.view='wall'}
+  if(state.collection==='feed'){
+    state.feedSource=Object.hasOwn(FEED_SOURCES,params.get('from'))?params.get('from'):'';
+    state.feedDays=[7,30].includes(+params.get('days'))?+params.get('days'):0;
+    state.freshOnly=params.get('unread')==='1';
+  }
   state.purpose=params.get("goal") || "";
   state.unknown=params.get("unknown")==="1";
   state.following=params.get("following")==="1";
@@ -773,6 +780,7 @@ function readUrl() {
   state.coverage = COVERAGE_OPTIONS.some((option) => option.id === params.get("cov")) ? params.get("cov") : "all";
   state.archived = params.get("old") === "1";
   state.sort = [...elements.sort.options].some((option) => option.value === params.get("sort")) ? params.get("sort") : "recommended";
+  if(state.collection==='feed'&&!params.has('sort'))state.sort='recent';
   state.board = params.get("board") || (state.view==="saved"?ALL_BOARD:HEART_BOARD);
   if (params.get("seed")) state.seed = Number(params.get("seed")) || state.seed;
   return params.get("item") || "";
@@ -782,6 +790,11 @@ function writeUrl(push = false) {
   if (catalogRuntime.restoring) return;
   const params = new URLSearchParams();
   if (state.study) params.set("notes", studyTab);
+  if(state.collection==='feed'){
+    if(state.feedSource)params.set('from',state.feedSource);
+    if(state.feedDays)params.set('days',String(state.feedDays));
+    if(state.freshOnly)params.set('unread','1');
+  }
   if (state.unknown) params.set("unknown","1");
   if (state.purpose) params.set("goal",state.purpose);
   if (state.following) params.set("following","1");
@@ -802,7 +815,7 @@ function writeUrl(push = false) {
   if (state.color) params.set("color", state.color);
   if (state.coverage !== "all") params.set("cov", state.coverage);
   if (state.archived) params.set("old", "1");
-  if (state.sort !== "recommended") params.set("sort", state.sort);
+  if (state.sort !== (state.collection==='feed'?'recent':'recommended')) params.set("sort", state.sort);
   if (state.sort === "random") params.set("seed", state.seed);
   if (state.view === "saved" && state.board!==ALL_BOARD) params.set("board", state.board);
   if (elements.viewer.open) {
@@ -817,6 +830,7 @@ function writeUrl(push = false) {
 /* ---------- filtering ---------- */
 
 function inCollection(row) {
+  if(state.collection==='feed'&&!feedPasses(row))return false;
   if(state.following&&!studioPrefs.follow.includes(row.slug))return false;
   if (state.collection !== "all" && row.collection !== state.collection) return false;
   if (state.featuredGroup !== "all" && row.featuredGroup !== state.featuredGroup) return false;
@@ -926,6 +940,7 @@ function baseItems() {
 function sortItems(items) {
   const kindIndex = (item) => KIND_ORDER.indexOf(item.kind);
   const byName = (a, b) => a.row.company.localeCompare(b.row.company, "ko");
+  if(state.collection==='feed'&&state.sort==='recommended'&&!state.color)return items.sort((a,b)=>Number(feed.seen.has(a.feedId))-Number(feed.seen.has(b.feedId))||b.date.localeCompare(a.date));
   if (state.color && state.sort === "recommended") {
     const distance = new Map(items.map((item) => [item, colorDistance(item, state.colorLab)]));
     return items.sort((a, b) => distance.get(a) - distance.get(b));
@@ -1218,7 +1233,7 @@ function renderActiveFilters() {
     chips.push(chip);
   };
   const labelOf = (options, id) => options.find((option) => option.id === id)?.label || id;
-  if (state.collection!=='all') add(state.collection==='gdweb'?'GDWEB':'브랜드',{collection:'all',featuredGroup:'all',featuredYear:'all'});
+  if (state.collection!=='all'&&state.collection!=='feed') add(state.collection==='gdweb'?'GDWEB':'브랜드',{collection:'all',featuredGroup:'all',featuredYear:'all'});
   if(state.unseen)add("새 자료만",{unseen:null});
   if (state.following) add("팔로우한 브랜드",{following:false});
   if (state.visual) add("이미지로 찾기",{visual:null});
@@ -1293,6 +1308,7 @@ function displayAspect(item) {
 }
 
 function itemCaption(item) {
+  if(item.feedId)return item.row.sub;
   if (item.kind === "layout") {
     const part = PART_LABELS[item.part] || "레이아웃";
     const label = item.part === "page" || item.part === "hero" ? "" : item.label;
@@ -1344,7 +1360,8 @@ function createTile(item, index) {
   image.decoding = "async";
   prepareReferenceImage(image, item, media);
   image.addEventListener("error", () => {
-    if (item.thumb && image.src.includes("/thumbs/") && !item.region) image.src = item.path;
+    if(item.feedId&&image.getAttribute('src')===item.thumb)image.src=item.path;
+    else if (item.thumb && image.src.includes("/thumbs/") && !item.region) image.src = item.path;
     else showBroken(media,item);
   });
   media.append(image);
@@ -1365,7 +1382,7 @@ function createTile(item, index) {
   const caption = make("div", "tile-caption");
   if(state.view==="saved")caption.append(make("span","order-index",String(index+1).padStart(2,"0")));
   const text = make("div", "tile-text");
-  const info=make("span","tile-desc",[item.variant==="shared"?"":deviceLabel(item.variant),itemCaption(item),item.date?.slice(0,7)?.replace("-",".")].filter(Boolean).join(" · "));
+  const info=make("span","tile-desc",item.feedId?[item.row.sub,item.date.replaceAll("-",".")].join(" · "):[item.variant==="shared"?"":deviceLabel(item.variant),itemCaption(item),item.date?.slice(0,7)?.replace("-",".")].filter(Boolean).join(" · "));
   info.title=info.textContent;
   text.append(make("strong", "", item.row.company), info);
   if(state.q&&searchReason(item))appendMatch(text,item);
@@ -1715,6 +1732,7 @@ function appendBrandBatch() {
 function render({ keepScroll = false } = {}) {
   const restoreFocus=rememberFocus();
   restoreSavedKeys();
+  loadEdition();
   computeList();
   renderChrome();
   const isBrands = state.view === "brands";
@@ -1751,7 +1769,12 @@ function render({ keepScroll = false } = {}) {
   }
   elements.emptyReset.hidden = activeFilterCount() + (state.q ? 1 : 0) + (state.kind !== "all" ? 1 : 0) + (state.brand ? 1 : 0) === 0;
 
-  if(!count&&state.unseen){
+  if(!isBrands&&!isColors&&state.collection==="feed")elements.resultCount.textContent=numberFormat(count)+"개 자료";
+  if(!count&&state.collection==='feed'&&state.freshOnly){
+    elements.emptyTitle.textContent="이 조건에서 아직 보지 않은 자료가 없습니다.";
+    elements.emptyDescription.textContent="이미 확인한 작업을 포함하거나 다른 출처를 선택해 보세요.";
+    $("#alternatives").replaceChildren(button("quiet-button","본 자료도 표시",()=>setFilter({freshOnly:false})));
+  }else if(!count&&state.unseen){
     elements.emptyTitle.textContent="저장한 뒤 새로 추가된 자료가 없습니다.";
     elements.emptyDescription.textContent="새 자료만 필터를 해제하면 기존 검색 결과를 볼 수 있습니다.";
     $("#alternatives").replaceChildren(button("quiet-button","기존 결과 보기",()=>setFilter({unseen:null})));
@@ -1780,6 +1803,7 @@ function setFilter(patch) {
     if(target&&state.kind!=='all'&&state.kind!==(target[0]==='part'?'layout':target[1]))Object.assign(patch,kindPatch('all'));
   }
   const viewChanged = patch.view && patch.view !== state.view;
+  if(patch.collection&&patch.collection!=='feed')Object.assign(patch,{feedSource:'',feedDays:0,freshOnly:false});
   if(viewChanged&&!Object.hasOwn(patch,'visual'))state.visual=null;
   if(!Object.hasOwn(patch,'unseen')&&patch.view)state.unseen=null;
   if(patch.study===true)clearSelection();
@@ -1792,6 +1816,7 @@ function setFilter(patch) {
 
 function resetFilters() {
   const { view, board } = state;state.visual=null;
+  if(state.collection==='feed')return openFeed();
   Object.assign(state, structuredClone(DEFAULT_FILTERS), { view, board });
   refreshCatalogView({push:true});
 }
@@ -2053,7 +2078,7 @@ function currentItem() {
 function renderViewer() {
   const item = currentItem();
   if (!item) return;
-  rememberReference(item.row, item);
+  rememberReference(item.row, item);rememberFeed(item);
   const { list, index } = state.viewer;
   elements.viewerPosition.textContent = `${numberFormat(index + 1)} / ${numberFormat(list.length)}`;
   elements.viewerCanvas.dataset.bg = state.viewer.bg;
@@ -2082,19 +2107,20 @@ function renderViewer() {
 
   elements.viewerCategory.textContent = [categoryLabel(item.row.category), item.row.sub].filter(Boolean).join(" · ");
   elements.viewerTitle.replaceChildren(markImage(item.row, "viewer-mark"), make("span", "", item.row.company));
-  const kindText = item.kind === "layout" ? `레이아웃 · ${PART_LABELS[item.part] || "전체 페이지"}` : KIND_LABELS[item.kind];
+  const kindText = item.feedId?item.row.sub+" · "+(item.row.tags.slice(0,3).join(" / ")||categoryLabel(item.row.category)):item.kind === "layout" ? `레이아웃 · ${PART_LABELS[item.part] || "전체 페이지"}` : KIND_LABELS[item.kind];
   elements.viewerKind.textContent = `${kindText}${item.archived ? " · 지난 버전" : ""}`;
   renderResolutionNote(item);
   renderViewerActions();
   renderContext(item,media);
 
   const facts = [
-    ["해상도", item.width ? `${numberFormat(item.width)} × ${numberFormat(item.height)}` : "미확인"],
+    [item.feedId&&!item.originalLoaded?"미리보기 크기":"해상도", item.width ? `${numberFormat(item.width)} × ${numberFormat(item.height)}` : "미확인"],
     ["비율", item.width ? ratioLabel(item.ratio) : "미확인"],
     ["형식", item.format],
     ["기기", deviceLabel(item.variant)],
   ];
-  if (!item.region) facts.splice(3, 0, ["용량", formatBytes(item.bytes)]);
+  if (item.feedId)facts.pop();
+  else if (!item.region) facts.splice(3, 0, ["용량", formatBytes(item.bytes)]);
   if (item.kind === "layout" && item.label && !["page", "hero"].includes(item.part)) facts.unshift(["내용", item.label]);
   if (item.kind === "button" && !item.capturedStyles && item.style) {
     const style = item.style;
@@ -2118,7 +2144,8 @@ function renderViewer() {
     if (sourceTypes[item.sourceType]) facts.push(["만든 방식", sourceTypes[item.sourceType]]);
   }
   if(item.capturedStyles&&!item.capturedStyles.fontWeight)facts.push(["글자 굵기","미수집"]);
-  if (item.kind === "showcase") facts.push(["화면 구분", "GDWEB 선정 당시 이미지"]);
+  if (item.feedId)facts.push(["출처",item.row.sub],["자료 추가일",item.row.added.slice(0,10)]);
+  else if (item.kind === "showcase") facts.push(["화면 구분", "GDWEB 선정 당시 이미지"]);
   if (item.date) facts.push([item.dateLabel, item.date]);
   if (item.truncated) facts.push(["참고", "긴 페이지라 일부만 캡처"]);
   if (item.analysis) facts.push(["톤", toneLabel(item.analysis)]);
@@ -2168,10 +2195,11 @@ function renderViewer() {
   }
 
   const links = [];
+  if(item.feedId)links.push(link(item.row.sub+"에서 원문 보기",item.row.official_url));
   if (item.kind === "button" && (item.style || item.capturedStyles)) links.push(button("", "CSS 복사", () => copyText(buttonCss(item), "버튼 CSS를 복사했습니다.")));
   if (item.sourceUrl) links.push(link(item.kind === "layout" || item.kind === "button" ? "캡처한 페이지" : "원본 출처", item.sourceUrl));
-  if (item.sourcePage && item.sourcePage !== item.sourceUrl) links.push(link("발견 페이지", item.sourcePage));
-  if (item.row.official_url && item.row.official_url !== item.sourceUrl) links.push(link("공식 사이트", item.row.official_url));
+  if (!item.feedId&&item.sourcePage && item.sourcePage !== item.sourceUrl) links.push(link("발견 페이지", item.sourcePage));
+  if (!item.feedId&&item.row.official_url && item.row.official_url !== item.sourceUrl) links.push(link("공식 사이트", item.row.official_url));
   if (item.row.gdweb_url) links.push(link("GDWEB 소개", item.row.gdweb_url));
   links.push(button("", "출처 정보 복사", () => copyText(sourceLine(item), "출처 정보를 복사했습니다.")));
   links.push(button("", "이 회사 이미지 모두 보기", () => {
@@ -2228,17 +2256,24 @@ function regionView(item) {
 function viewerMedia(item) {
   if (item.region) return regionView(item);
   const image = make("img", ["layout", "showcase"].includes(item.kind) ? "is-layout" : "");
+  if(item.feedId)image.referrerPolicy="no-referrer";
   if (item.kind === "layout" && item.variant === "mobile") image.classList.add("is-mobile");
   image.src = item.path;
   image.alt = `${item.row.company} ${KIND_LABELS[item.kind]}${item.label ? ` ${item.label}` : ""}`;
   prepareReferenceImage(image, item);
   image.addEventListener("load", () => {
     if(image.dataset.fallback)return;
+    if(item.feedId)item.originalLoaded=true;
     item.width = image.naturalWidth; item.height = image.naturalHeight; item.ratio = item.width / item.height;
     if (currentItem() !== item) return;
     renderResolutionNote(item);
     const facts = elements.viewerFacts.querySelectorAll("div");
-    facts.forEach(fact => { if (fact.querySelector("dt")?.textContent === "해상도") fact.querySelector("dd").textContent = `${numberFormat(item.width)} × ${numberFormat(item.height)}`; });
+    facts.forEach(fact => {
+      const term=fact.querySelector("dt"),value=fact.querySelector("dd");
+      if(term?.textContent==="미리보기 크기")term.textContent="해상도";
+      if(term?.textContent==="해상도")value.textContent=`${numberFormat(item.width)} × ${numberFormat(item.height)}`;
+      if(term?.textContent==="비율")value.textContent=ratioLabel(item.ratio);
+    });
   });
   image.addEventListener("error", () => {
     if(item.thumb&&image.getAttribute("src")!==item.thumb){
@@ -2918,7 +2953,7 @@ function setupEvents() {
   const deck = document.querySelector(".deck");
   new ResizeObserver(() => elements.root.style.setProperty("--deck-height", `${deck.offsetHeight}px`)).observe(deck);
 
-  setupDesk();
+  setupDesk();setupFeed();
   elements.viewButtons.forEach(el=>el.addEventListener("click",()=>switchView(el.dataset.view)));
   elements.sort.addEventListener("change", () => setFilter({ sort: elements.sort.value }));
   elements.shuffle.addEventListener("click", () => setFilter({ seed: Math.floor(Math.random() * 1e9) }));
