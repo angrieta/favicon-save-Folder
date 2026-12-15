@@ -14,6 +14,8 @@
 
 ### 빌드와 검증
 
+GDWEB 미리보기가 바뀌면 `npm install --no-save --no-package-lock sharp` 설치 후 `node build_previews.mjs`를 실행합니다. `preview-index.json`에는 미리보기 파일의 SHA-256과 9×8 색상 정보가 담깁니다. 사용자가 이미지 검색을 실행할 때만 이 색인을 불러옵니다.
+
 Node.js 24에서 `node build_catalog.mjs`로 색인을 만들고 `node test_catalog.mjs`로 원본 키, 검색어, 색상과 보관함을 검사합니다. 이전 목록과 현재 목록의 해시 파일을 함께 유지합니다.
 
 브라우저 회귀 검사는 격리된 로컬 브라우저에서만 실행합니다. `npm install --no-save --no-package-lock playwright`와 `npx playwright install chromium`으로 준비한 후 `python -m http.server 8765 --bind 127.0.0.1`로 사이트를 열고 별도 터미널에서 `node test_browser.mjs`를 실행합니다. 실패하면 화면은 `qa/`에 저장됩니다.

@@ -183,6 +183,9 @@ function configureComparison(items,columns){
 }
 async function visualSample(file){
   if(file.size>20971520||!/^image\/(png|jpeg|gif|webp)$/.test(file.type))throw Error();
+  const index=fetchJson('preview-index.json?v=25',true);
+  const digest=globalThis.crypto?.subtle?await crypto.subtle.digest('SHA-256',await file.arrayBuffer()):null;
+  const sha=digest?Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join(''):'';
   const img=await createImageBitmap(file),canvas=document.createElement('canvas');canvas.width=9;canvas.height=8;
   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,9,8);ctx.drawImage(img,0,0,9,8);img.close();
   const data=ctx.getImageData(0,0,9,8).data;
@@ -191,11 +194,20 @@ async function visualSample(file){
     if(i%9<8)bits+=lum(i*4)>lum(i*4+4)?'1':'0';
     rgb=rgb.map((v,k)=>v+data[i*4+k]/72);
   }
-  return {hash:BigInt('0b'+bits).toString(16).padStart(16,'0'),color:rgbToLab(rgb)};
+  const pixels=data.filter((_,n)=>n%4!==3);
+  return {pixels,sha,previews:await index,hash:BigInt('0b'+bits).toString(16).padStart(16,'0'),color:rgbToLab(rgb)};
 }
 function rankVisualResults(items){
-  const ranked=[];
+  const ranked=[],ref=state.visual;
   for(const i of items){
+    const preview=ref.previews?.[i.thumb];
+    if(ref.sha&&(i.sha===ref.sha||preview?.[0]===ref.sha)){ranked.push([-100,i]);continue}
+    if(preview){
+      const cells=atob(preview[1]);
+      let delta=0;
+      for(let n=0;n<cells.length;n++)delta+=Math.abs(ref.pixels[n]-cells.charCodeAt(n));
+      ranked.push([delta/cells.length*.78,i]);continue;
+    }
     const d=hamming(state.visual.hash,digestFor(i)),c=colorDistance(i,state.visual.color);
     if(d===99&&!Number.isFinite(c))continue;
     ranked.push([Math.min(d,44)+Math.min(c,80)*.5,i]);

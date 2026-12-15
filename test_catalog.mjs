@@ -49,6 +49,13 @@ const aliases=[
 ];
 const intent=q=>{context.q=q;return run('JSON.stringify([parseIntent(q).terms,parseIntent(q).tokens.map(t=>t.slice(0,2))])')};
 for(const [a,b] of aliases)assert.equal(intent(a),intent(b),a);
+context.previews=read('preview-index.json');
+context.atob=atob;
+assert(Object.keys(context.previews).length>=500);
+assert(Object.values(context.previews).every(([sha,grid])=>sha.length===64&&atob(grid).length===216));
+run("state.visual={sha:previews['gdweb-previews/26130.webp'][0],previews,pixels:new Uint8Array(216),color:[0,0,0],hash:'0000000000000000'}");
+assert.equal(run('rankVisualResults(state.items)[0].row.slug'),'gdweb-26130');
+run('state.visual=null');
 const filtered=patch=>{
  context.patch=patch;
  return run('Object.assign(state,structuredClone(DEFAULT_FILTERS),patch);computeList();state.list');
