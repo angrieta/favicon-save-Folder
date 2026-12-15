@@ -6,10 +6,18 @@ const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const notice={hidden:true,querySelector:()=>({textContent:''})};
 const context=vm.createContext({console,URL,URLSearchParams,structuredClone,setTimeout,clearTimeout,Blob,TextEncoder,
   document:{querySelector:()=>notice,querySelectorAll:()=>[],documentElement:{}},window:{},localStorage:{getItem:()=>null}});
+vm.runInContext(fs.readFileSync('reference-search.js','utf8'),context);
+vm.runInContext(fs.readFileSync('reference-discover.js','utf8'),context);
+vm.runInContext(fs.readFileSync('reference-view.js','utf8'),context);
+vm.runInContext(fs.readFileSync('reference-boards.js','utf8'),context);
 vm.runInContext(fs.readFileSync('reference-upgrades.js','utf8'),context);
 vm.runInContext(fs.readFileSync('app.js','utf8').split('\nloadSavedState();')[0],context);
 const run=code=>vm.runInContext(code,context);
 context.input={site:read('site.json'),gdweb:read('gdweb-static.json'),history:read('history.json'),icons:read('icons.json'),analysis:{...read('analysis.json'),...read('gdweb-analysis.json')}};
+const supplement=read("studio-supplement.json");
+context.input.site.layouts.push(...supplement.layouts);
+context.input.site.entries.push(...supplement.entries);
+Object.assign(context.input.analysis,supplement.analysis);
 run('state.analysis=input.analysis;buildItems([...input.site.rows,...input.gdweb],input.site.layouts,input.history,input.icons,input.site.entries);');
 const original=run('state.items');
 const keys=new Set(original.map(i=>i.key));
@@ -19,6 +27,7 @@ assert(styles.every(i=>i.style?.variant&&i.style?.shape));
 assert(styles.some(i=>i.style.variant==='outline'));
 assert(styles.some(i=>i.style.variant==='filled'));
 context.manifest=read('catalog/manifest.json');
+context.manifest.ocr=read(context.manifest.ocrFile.path);
 run('state.rows=[];state.items=[];state.rowBySlug=new Map();state.itemByKey=new Map();catalogRuntime.manifest=manifest;');
 for(const group of context.manifest.groups){context.group=group;context.pack=read(group.browse.path);run('hydrateCatalog(group,pack)');}
 assert.equal(run('state.items.length'),original.length);
@@ -30,6 +39,36 @@ for(const group of context.manifest.groups){
 }
 context.fetchPack=async path=>read(path);
 run('fetchJson=fetchPack');
+await run('loadSignatures()');
+assert(run('state.items.filter(i=>i.words?.length).length')>=100);
+assert(run('state.items.some(i=>i.signature?.[0]?.length&&!i.analysis)'));
+assert.equal(run('catalogRuntime.details.size'),0);
+const aliases=[
+ ['토스 뱅크','Toss Bank'],['카드 신청','카드신청'],['더 알아보기','더알아보기'],['장기 렌트','장기렌트'],['모바일','스마트폰'],['모바일','mobile'],['PC','데스크톱'],
+ ['버튼','CTA'],['파비콘','favicon'],['알약','pill'],['히어로','첫 화면'],['폼','입력 폼'],['외곽선','라인'],['국내','한국'],['금융권','금융'],['메뉴 아이콘','icon'],['헤더','header'],['탭','tab'],['앱 아이콘','appicon'],['파랑','blue'],['어두운','dark'],['네이버','NAVER'],['전체 페이지','풀페이지'],['로고','logo'],['배너','banner'],['섹션','section'],['푸터','footer'],['햄버거','GNB'],['플로팅','고정 바'],['카카오뱅크','kakaobank']
+];
+const intent=q=>{context.q=q;return run('JSON.stringify([parseIntent(q).terms,parseIntent(q).tokens.map(t=>t.slice(0,2))])')};
+for(const [a,b] of aliases)assert.equal(intent(a),intent(b),a);
+const filtered=patch=>{
+ context.patch=patch;
+ return run('Object.assign(state,structuredClone(DEFAULT_FILTERS),patch);computeList();state.list');
+};
+assert.equal(filtered({q:'금융 모바일',collection:'brands'}).length,297);
+assert.equal(filtered({q:'금융 모바일 버튼',collection:'brands'}).length,46);
+assert.equal(run("reconcileIntent({...kindPatch('layout'),parts:['hero']}).q"),'금융 모바일');
+assert.equal(run("reconcileIntent({devices:['desktop']}).q"),'금융 버튼');
+assert(filtered({q:'ㅌㅅㅂㅋ'}).some(i=>i.row.company==='토스뱅크'));
+assert(filtered({color:'#0033ff'}).length>0);
+assert(filtered({q:'zzzznoresultszzzz'}).length===0);
+const leaders=filtered({}).slice(0,12);
+assert.equal(new Set(leaders.map(i=>i.row.slug)).size,12);
+assert(new Set(leaders.map(i=>i.part||i.kind)).size>=5);
+const found=run('searches.map(([label,url])=>{Object.assign(state,presetPatch(url));computeList();return state.list.length})');
+assert.equal(found.length,18);assert(found.every(n=>n>0));assert.equal(found[0],28);
+assert.equal(run('sources.length'),12);
+for(let i=0;i<3;i++)assert.equal(run('editorialItems('+i+').length'),3);
+console.log('Search presets',JSON.stringify(found));
+for(const l of read('studio-supplement.json').layouts)assert(fs.existsSync(l.path)&&fs.existsSync('thumbs/'+l.path));
 await run('ensureCatalogDetails(manifest.groups.map(g=>g.id))');
 const after=run('state.items');
 const beforeMap=new Map(original.map(i=>[`${i.row.slug}|${i.key}|${i.path}|${i.kind}|${i.part}|${i.archived}`,i]));

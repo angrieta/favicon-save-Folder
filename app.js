@@ -111,7 +111,7 @@ const COVERAGE_OPTIONS = [
   { id: "missing-logo", label: "로고 없음" },
 ];
 const DENSITY_WIDTH = { s: 180, m: 250, l: 340, xl: 480 };
-const BATCH_SIZE = 90;
+const BATCH_SIZE = 54;
 const CHOSEONG = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
 
 const FAVORITES_STORAGE_KEY = "brand-library-favorites-v2";
@@ -120,7 +120,7 @@ const SYNC_STORAGE_KEY = "brand-library-favorites-sync-id";
 const PREFS_STORAGE_KEY = "brand-library-prefs-v1";
 const SYNC_API = "https://mantledb.sh/v2";
 const SYNC_PATH = "favorites";
-const HEART_BOARD = "hearts";
+const HEART_BOARD = "hearts", ALL_BOARD = "saved-all", UNFILED = "unfiled";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -218,6 +218,7 @@ const elements = {
 };
 
 const DEFAULT_FILTERS = {
+  unseen:null, study:false, purpose:"", unknown:false, includeEmpty:false, following:false,
   collection: "all", featuredGroup: "all", featuredYear: "all", materialOnly: false,
   view: "wall",
   q: "",
@@ -260,7 +261,7 @@ const state = {
   rendered: 0,
   columns: [],
   columnHeights: [],
-  selection: new Set(),
+  selection: new Set(), selectedOrigins:new Map(),
   lastSelectedIndex: -1,
   favorites: {},
   boards: {},
@@ -454,7 +455,7 @@ function labDistance(a, b) {
 }
 
 function itemLabs(item) {
-  if (!item.labs) item.labs = (item.analysis?.p || []).map(([hex, weight]) => ({ lab: rgbToLab(hexToRgb(hex)), weight }));
+  if (!item.labs) item.labs = paletteFor(item).map(([hex, weight]) => ({ lab: rgbToLab(hexToRgb(hex)), weight }));
   return item.labs;
 }
 
@@ -753,6 +754,13 @@ function readUrl() {
   state.featuredGroup = ["국내 웹", "해외 웹", "일본 웹", "모바일"].includes(params.get("group")) ? params.get("group") : "all";
   state.featuredYear = /^20\d{2}$/.test(params.get("year") || "") ? params.get("year") : "all";
   state.materialOnly = params.get("materials") === "1";
+  state.visual=null;
+  state.study=params.has("notes");
+  studyTab=['search','services','quality'].includes(params.get("notes"))?params.get("notes"):'week';
+  state.purpose=params.get("goal") || "";
+  state.unknown=params.get("unknown")==="1";
+  state.following=params.get("following")==="1";
+  state.includeEmpty=params.get("empty")==="1";
   state.q = params.get("q") || "";
   state.brand = params.get("brand") || "";
   state.profile = params.get("profile") || "";
@@ -765,7 +773,7 @@ function readUrl() {
   state.coverage = COVERAGE_OPTIONS.some((option) => option.id === params.get("cov")) ? params.get("cov") : "all";
   state.archived = params.get("old") === "1";
   state.sort = [...elements.sort.options].some((option) => option.value === params.get("sort")) ? params.get("sort") : "recommended";
-  state.board = params.get("board") || HEART_BOARD;
+  state.board = params.get("board") || (state.view==="saved"?ALL_BOARD:HEART_BOARD);
   if (params.get("seed")) state.seed = Number(params.get("seed")) || state.seed;
   return params.get("item") || "";
 }
@@ -773,6 +781,11 @@ function readUrl() {
 function writeUrl(push = false) {
   if (catalogRuntime.restoring) return;
   const params = new URLSearchParams();
+  if (state.study) params.set("notes", studyTab);
+  if (state.unknown) params.set("unknown","1");
+  if (state.purpose) params.set("goal",state.purpose);
+  if (state.following) params.set("following","1");
+  if (state.includeEmpty) params.set("empty","1");
   if (state.collection !== "all") params.set("collection", state.collection);
   if (state.featuredGroup !== "all") params.set("group", state.featuredGroup);
   if (state.featuredYear !== "all") params.set("year", state.featuredYear);
@@ -791,10 +804,10 @@ function writeUrl(push = false) {
   if (state.archived) params.set("old", "1");
   if (state.sort !== "recommended") params.set("sort", state.sort);
   if (state.sort === "random") params.set("seed", state.seed);
-  if (state.view === "saved" && state.board !== HEART_BOARD) params.set("board", state.board);
+  if (state.view === "saved" && state.board!==ALL_BOARD) params.set("board", state.board);
   if (elements.viewer.open) {
     const item = state.viewer.list[state.viewer.index];
-    if (item) params.set("item", item.key);
+    if (item) { params.set("item",item.key);params.set("origin",item.row.slug); }
   }
   const query = params.toString();
   const next = `${window.location.pathname}${query ? `?${query}` : ""}`;
@@ -804,6 +817,7 @@ function writeUrl(push = false) {
 /* ---------- filtering ---------- */
 
 function inCollection(row) {
+  if(state.following&&!studioPrefs.follow.includes(row.slug))return false;
   if (state.collection !== "all" && row.collection !== state.collection) return false;
   if (state.featuredGroup !== "all" && row.featuredGroup !== state.featuredGroup) return false;
   if (state.featuredYear !== "all" && !row.featuredDate.startsWith(state.featuredYear)) return false;
@@ -812,40 +826,35 @@ function inCollection(row) {
 }
 
 function matchesQuery(row) {
-  if (!inCollection(row)) return false;
-  if (state.brand && row.slug !== state.brand) return false;
-  const query = state.q.trim().toLocaleLowerCase("ko");
-  if (!query) return true;
-  if (row.search.includes(query)) return true;
-  const compact = query.replace(/\s+/g, "");
-  return /^[ㄱ-ㅎ]+$/.test(compact) && row.initials.includes(compact);
+  if(!inCollection(row)||(state.brand&&row.slug!==state.brand))return false;
+  const q=currentIntent();
+  return matchSearch(row,null,q)||(state.view==='colors'&&q.tokens.length&&row.items.some(i=>matchSearch(row,i,q)));
 }
 
 function matchesItem(item) {
-  if (!inCollection(item.row)) return false;
-  if (!inCollection(item.row)) return false;
-  if (matchesQuery(item.row)) return true;
-  if (state.brand && item.row.slug !== state.brand) return false;
-  const query = state.q.trim().toLocaleLowerCase("ko");
-  return Boolean(query && item.label && item.label.toLocaleLowerCase("ko").includes(query));
+  if(state.unseen?.has(hashString(item.key)))return false;
+  const row=item.row;
+  if(!inCollection(row)||(state.brand&&row.slug!==state.brand))return false;
+  return !state.q||matchSearch(row,item,currentIntent());
 }
 
 // Every filter is a dimension: whether an item passes it, and which options of
 // it the item belongs to (for the counts shown next to each option).
 const DIMENSIONS = [
-  { key: "cats", active: () => state.cats.length, pass: (item) => state.cats.includes(item.row.category), values: (item) => [item.row.category] },
+  {key:"purpose",active:()=>state.purpose,pass:i=>i.intent?.includes(state.purpose),values:i=>i.intent||[]},
+  { key: "cats", active: () => state.cats.length, pass: i => state.cats.includes(i.row.category)||state.cats.includes(i.row.linkedCategory), values: i=>[i.row.category,...(i.row.linkedCategory?[i.row.linkedCategory]:[])] },
   { key: "regions", active: () => state.regions.length, pass: (item) => state.regions.includes(item.row.region), values: (item) => [item.row.region] },
   { key: "kind", active: () => state.kind !== "all", pass: (item) => item.kind === state.kind, values: (item) => [item.kind], ignores: ["parts", "bvariants", "bshapes", "areas"] },
   { key: "parts", active: () => state.parts.length, pass: (item) => state.parts.includes(item.part), values: (item) => (item.part ? [item.part] : []) },
   { key: "bvariants", active: () => state.bvariants.length, pass: (item) => Boolean(item.style) && state.bvariants.includes(item.style.variant), values: (item) => (item.style ? [item.style.variant] : []) },
   { key: "bshapes", active: () => state.bshapes.length, pass: (item) => Boolean(item.style) && state.bshapes.includes(item.style.shape), values: (item) => (item.style ? [item.style.shape] : []) },
   { key: "devices", active: () => state.devices.length, pass: (item) => state.devices.includes(item.variant), values: (item) => [item.variant] },
-  { key: "ratios", active: () => state.ratios.length, pass: (item) => RATIO_OPTIONS.some((option) => state.ratios.includes(option.id) && item.width > 0 && option.test(item.ratio)), values: (item) => RATIO_OPTIONS.filter((option) => item.width > 0 && option.test(item.ratio)).map((option) => option.id) },
-  { key: "minWidth", active: () => state.minWidth, pass: (item) => item.width >= state.minWidth, values: (item) => WIDTH_OPTIONS.filter((option) => option.id && item.width >= option.id).map((option) => option.id) },
+  { key: "ratios", active: () => state.ratios.length, pass: (item) => (!item.width&&state.unknown)||RATIO_OPTIONS.some((option) => state.ratios.includes(option.id) && item.width > 0 && option.test(item.ratio)), values: (item) => RATIO_OPTIONS.filter((option) => item.width > 0 && option.test(item.ratio)).map((option) => option.id) },
+  { key: "minWidth", active: () => state.minWidth, pass: (item) => (!item.width&&state.unknown)||item.width >= state.minWidth, values: (item) => WIDTH_OPTIONS.filter((option) => option.id && item.width >= option.id).map((option) => option.id) },
   { key: "formats", active: () => state.formats.length, pass: (item) => state.formats.includes(item.formatGroup), values: (item) => [item.formatGroup] },
   { key: "areas", active: () => state.areas.length, pass: (item) => state.areas.includes(item.area), values: (item) => (item.area ? [item.area] : []) },
   { key: "tones", active: () => state.tones.length, pass: (item) => (item.tones || TONE_OPTIONS.filter(o=>item.analysis&&o.test(item.analysis)).map(o=>o.id)).some(tone=>state.tones.includes(tone)), values: (item) => item.tones || (item.analysis ? TONE_OPTIONS.filter((option) => option.test(item.analysis)).map((option) => option.id) : []) },
-  { key: "color", active: () => state.color, pass: (item) => Boolean(item.analysis) && colorDistance(item, state.colorLab) <= 24, values: () => [] },
+  { key: "color", active: () => state.color, pass: (item) => paletteFor(item).length>0 && colorDistance(item, state.colorLab) <= 24, values: () => [] },
 ];
 
 function visibleByHistory(item) {
@@ -861,6 +870,7 @@ function itemPasses(item) {
 // One pass over the pool: an item counts toward the options of a dimension when
 // it passes every other active filter.
 function computeCounts() {
+  const matched=[];
   const counts = Object.fromEntries(DIMENSIONS.map((dimension) => [dimension.key, { __total: 0 }]));
   const active = state.activeDimensions;
   const bump = (dimension, item) => {
@@ -878,6 +888,7 @@ function computeCounts() {
       }
     }
     if (!failed.length) {
+      if(state.view!=="brands"||coveragePasses(item.row))matched.push(item);
       for (const dimension of DIMENSIONS) bump(dimension, item);
       continue;
     }
@@ -886,6 +897,7 @@ function computeCounts() {
     }
   }
   state.counts = counts;
+  return matched;
 }
 
 function countOf(key, value) {
@@ -902,8 +914,8 @@ function coveragePasses(row) {
 
 function boardItems() {
   return Object.entries(state.favorites)
-    .filter(([, record]) => (state.board === HEART_BOARD ? record?.selected : record?.boards?.includes(state.board)))
-    .map(([key]) => state.itemByKey.get(key))
+    .filter(([,record])=>isOnBoard(record,state.board))
+    .map(([key,r])=>resolveSaved(key,r))
     .filter(Boolean);
 }
 
@@ -931,22 +943,26 @@ function sortItems(items) {
       return keyed.sort((a, b) => a[0] - b[0]).map(([, item]) => item);
     }
     default:
-      return items.sort((a, b) => a.weight - b.weight || a.jitter - b.jitter);
+      const term=currentIntent().terms[0];
+      items.sort((a,b)=>queryScore(a,term)-queryScore(b,term)||a.weight-b.weight||a.jitter-b.jitter||a.key.localeCompare(b.key));
+      if(!state.q&&state.view==='wall'&&state.kind==='all'&&!state.brand&&!state.visual)return mixResults(items);
+      return items;
   }
 }
 
 function computeList() {
-  if (state.board !== HEART_BOARD && (!state.boards[state.board] || state.boards[state.board].deleted)) state.board = HEART_BOARD;
+  if (!builtInBoard(state.board) && (!Object.hasOwn(state.boards,state.board)||state.boards[state.board]?.deleted))state.board=ALL_BOARD;
   state.colorLab = state.color ? rgbToLab(hexToRgb(state.color)) : null;
   state.activeDimensions = DIMENSIONS.filter((dimension) => dimension.active());
-  computeCounts();
+  const items = computeCounts();
   if (state.view === "colors") {
     computeColorRows();
     state.list = [];
     return;
   }
-  const items = baseItems().filter((item) => matchesItem(item) && itemPasses(item) && (state.view !== "brands" || coveragePasses(item.row)));
   state.list = sortItems(items);
+  if(state.view==='saved'&&state.sort==='recommended'&&customBoard())orderBoard(state.list);
+  if(state.visual&&state.view==='wall')state.list=rankVisualResults(state.list);
   if (state.view === "brands") {
     const rows = new Map();
     state.list.forEach((item) => {
@@ -954,7 +970,7 @@ function computeList() {
       rows.get(item.row).push(item);
     });
     const hasItemFilter = state.activeDimensions.some((dimension) => !["cats", "regions"].includes(dimension.key));
-    if (!hasItemFilter) {
+    if (!hasItemFilter && state.includeEmpty) {
       state.rows.filter((row) => !rows.has(row) && matchesQuery(row) && (!state.cats.length || state.cats.includes(row.category)) && (!state.regions.length || state.regions.includes(row.region)) && coveragePasses(row)).forEach((row) => rows.set(row, []));
     }
     state.brandList = [...rows.entries()].sort(([a, itemsA], [b, itemsB]) => {
@@ -962,14 +978,19 @@ function computeList() {
       if (state.sort === "random") return hashString(a.slug + state.seed) - hashString(b.slug + state.seed);
       if (state.sort === "resolution") return Math.max(0, ...itemsB.map(item => item.width * item.height)) - Math.max(0, ...itemsA.map(item => item.width * item.height));
       if (state.sort === "recent" && state.collection !== "gdweb") return (itemsB.map(item => item.date).sort().at(-1) || "").localeCompare(itemsA.map(item => item.date).sort().at(-1) || "");
-      if (state.collection === "gdweb") return b.featuredDate.localeCompare(a.featuredDate) || a.company.localeCompare(b.company, "ko");
+      if(state.collection==="gdweb"){
+        const byDate=b.featuredDate.localeCompare(a.featuredDate)||a.company.localeCompare(b.company,"ko");
+        if(state.sort==="recent")return byDate;
+        const priority=(row,list)=>Number(list.some(i=>i.thumb))*3+Number(list.some(i=>i.kind==='layout'))*2+Number(!!row.tags.length);
+        return priority(b,itemsB)-priority(a,itemsA)||byDate;
+      }
       return itemsB.length - itemsA.length || a.company.localeCompare(b.company, "ko");
     });
   }
 }
 
 function activeFilterCount() {
-  return state.cats.length + state.regions.length + state.devices.length + state.ratios.length + (state.minWidth ? 1 : 0) + state.tones.length + state.formats.length + (state.color ? 1 : 0) + (state.coverage !== "all" ? 1 : 0) + (state.archived ? 1 : 0);
+  return Number(!!state.purpose)+Number(state.following)+Number(state.includeEmpty)+Number(state.unknown)+state.cats.length + state.regions.length + state.devices.length + state.ratios.length + (state.minWidth ? 1 : 0) + state.tones.length + state.formats.length + (state.color ? 1 : 0) + (state.coverage !== "all" ? 1 : 0) + (state.archived ? 1 : 0);
 }
 
 /* ---------- chrome rendering ---------- */
@@ -984,7 +1005,7 @@ const PART_ICONS = {
 };
 
 function sortedCategories() {
-  return [...new Set(state.rows.filter(inCollection).map((row) => row.category))].sort((a, b) => {
+  return [...new Set(state.rows.filter(inCollection).flatMap(r=>[r.category,r.linkedCategory].filter(Boolean)))].sort((a, b) => {
     const ia = CATEGORY_ORDER.indexOf(a);
     const ib = CATEGORY_ORDER.indexOf(b);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, "ko");
@@ -1025,7 +1046,7 @@ function renderKindTabs() {
     });
     tab.dataset.kind = kind.id;
     tab.append(icon(KIND_ICONS[kind.id]), make("span", "", kind.label), make("small", "", numberFormat(count)));
-    if (!count && state.kind !== kind.id) {tab.classList.add("is-empty");tab.disabled=true;}
+    if (!count && state.kind !== kind.id&&!currentIntent().tokens.some(([type])=>['kind','part','shape','style'].includes(type))) {tab.classList.add("is-empty");tab.disabled=true;}
     fragment.append(tab);
   });
   elements.kindTabs.replaceChildren(fragment);
@@ -1197,11 +1218,18 @@ function renderActiveFilters() {
     chips.push(chip);
   };
   const labelOf = (options, id) => options.find((option) => option.id === id)?.label || id;
+  if (state.collection!=='all') add(state.collection==='gdweb'?'GDWEB':'브랜드',{collection:'all',featuredGroup:'all',featuredYear:'all'});
+  if(state.unseen)add("새 자료만",{unseen:null});
+  if (state.following) add("팔로우한 브랜드",{following:false});
+  if (state.visual) add("이미지로 찾기",{visual:null});
+  if (state.unknown) add("크기 미확인 포함",{unknown:false});
+  if (state.includeEmpty) add("미수집 회사 포함",{includeEmpty:false});
+  if (state.purpose) add(state.purpose,{purpose:''});
   if (state.featuredGroup !== "all") add(state.featuredGroup, {featuredGroup:"all"});
   if (state.featuredYear !== "all") add(`${state.featuredYear}년`, {featuredYear:"all"});
   if (state.materialOnly) add("세부 소재가 있는 사이트", {materialOnly:false});
   if (state.brand) add(`회사: ${state.rowBySlug.get(state.brand)?.company || state.brand}`, { brand: "" });
-  if (state.q) add(`검색: ${state.q}`, { q: "" });
+  if (state.q && !currentIntent().tokens.length) add(`검색: ${state.q}`, { q: "" });
   state.cats.forEach((cat) => add(categoryLabel(cat), { cats: state.cats.filter((value) => value !== cat) }));
   state.regions.forEach((id) => add(labelOf(REGION_OPTIONS, id), { regions: state.regions.filter((v) => v !== id) }));
   if (state.view !== "colors") {
@@ -1231,7 +1259,7 @@ function renderChrome() {
   renderReferenceTools();
   renderSummary();
   elements.viewButtons.forEach((element) => element.setAttribute("aria-pressed", String(element.dataset.view === state.view)));
-  elements.search.value = state.q;
+  if(!composing&&!typingSearch&&elements.search.value!==state.q)elements.search.value = state.q;
   elements.sort.value = state.sort;
   elements.shuffle.hidden = state.sort !== "random" || state.view === "colors";
   elements.sort.closest(".sort-field").hidden = state.view === "colors";
@@ -1245,6 +1273,7 @@ function renderChrome() {
   renderFacets();
   renderActiveFilters();
   if (state.view === "saved") renderBoardTabs();
+  renderDesk();
 }
 
 /* ---------- wall ---------- */
@@ -1254,6 +1283,7 @@ const WIDE_PARTS = new Set(["header", "nav", "footer", "form", "tab"]);
 function displayAspect(item) {
   const inverse = item.height && item.width ? item.height / item.width : 0.75;
   if (item.kind === "layout" && item.part === "page") return Math.min(inverse, item.variant === "mobile" ? 1.7 : 1.1);
+  if (item.kind === "showcase") return Math.min(Math.max(inverse,.5),1.3);
   if (item.kind === "layout" && WIDE_PARTS.has(item.part)) return Math.min(Math.max(inverse, 0.2), 1.4);
   if (item.kind === "layout") return Math.min(Math.max(inverse, 0.3), 1.9);
   if (item.kind === "button") return 0.46;
@@ -1308,38 +1338,42 @@ function createTile(item, index) {
     if (item.style?.surface) media.style.backgroundColor = item.style.surface;
   }
   const image = make("img");
-  image.src = tileSrc(item);
+  previewSource(image,item,media);
   image.alt = "";
   image.loading = "lazy";
   image.decoding = "async";
   prepareReferenceImage(image, item, media);
   image.addEventListener("error", () => {
     if (item.thumb && image.src.includes("/thumbs/") && !item.region) image.src = item.path;
-    else media.classList.add("is-broken");
+    else showBroken(media,item);
   });
   media.append(image);
-  if (item.kind === "layout" || item.kind === "button") {
-    media.append(make("span", "tile-badge", item.variant === "mobile" ? "모바일" : "PC"));
-  }
+  if (item.truncated) media.append(make("span","tile-badge","일부 캡처"));
   if (item.archived) media.append(make("span", "tile-badge archived", item.date ? `지난 버전 ${item.date}` : "지난 버전"));
   hit.append(media);
 
-  const check = button("tile-check", "", null, { "aria-label": `${item.row.company} 이미지 선택`, "aria-pressed": String(state.selection.has(item.key)) });
+  const spoken=[item.row.company,deviceLabel(item.variant),itemCaption(item),index+1].join(" ");
+  const check = button("tile-check", "", null, { "aria-label": `${spoken} 선택`, "aria-pressed": String(state.selection.has(item.key)) });
   check.dataset.action = "select";
   check.append(icon("check"));
   const favorite = isFavorite(item);
-  const heart = button("tile-heart", "", null, { "aria-label": `${item.row.company} 이미지 찜하기`, "aria-pressed": String(favorite) });
+  const heart = button("tile-heart", "", null, { "aria-label": `${spoken} 찜하기`, "aria-pressed": String(favorite) });
   heart.dataset.action = "heart";
   heart.dataset.favoriteKey = item.key;
   heart.append(icon(favorite ? "heart-fill" : "heart"));
 
   const caption = make("div", "tile-caption");
-  caption.append(markImage(item.row, "tile-mark"));
+  if(state.view==="saved")caption.append(make("span","order-index",String(index+1).padStart(2,"0")));
   const text = make("div", "tile-text");
-  text.append(make("strong", "", item.row.company), make("span", "", itemCaption(item)));
+  const info=make("span","tile-desc",[item.variant==="shared"?"":deviceLabel(item.variant),itemCaption(item),item.date?.slice(0,7)?.replace("-",".")].filter(Boolean).join(" · "));
+  info.title=info.textContent;
+  text.append(make("strong", "", item.row.company), info);
+  if(state.q&&searchReason(item))appendMatch(text,item);
   caption.append(text);
 
-  tile.append(hit, check, heart, caption);
+  caption.append(heart,check);
+  tile.append(hit, caption);
+  if (state.view==="saved"&&customBoard())attachBoardAction(tile,item,index);
   return tile;
 }
 
@@ -1349,8 +1383,8 @@ function setupColumns() {
   const compact = ['icon','favicon','appicon'].includes(state.kind);
   const page = state.kind === 'layout' || state.kind === 'showcase';
   const target = compact ? DENSITY_WIDTH[state.density] * .7 : page ? DENSITY_WIDTH[state.density] * 1.3 : DENSITY_WIDTH[state.density];
-  const minimum = window.innerWidth <= 520 && !page ? 2 : 1;
-  const count = Math.max(minimum, Math.floor((width + gap) / (target + gap)));
+  const minimum = window.innerWidth <= 600 && state.density!=="xl" && !page ? 2 : 1;
+  const count = !compact && !page && state.density==="m" ? (width>1640?5:width>1080?4:width>740?3:2) : Math.max(minimum, Math.round((width + gap) / (target + gap)));
   elements.wall.style.setProperty("--gap", `${gap}px`);
   elements.wall.dataset.density = state.density;
   state.columns = Array.from({ length: count }, () => make("div", "wall-column"));
@@ -1386,6 +1420,7 @@ function renderWall() {
 }
 
 function fillViewport() {
+  if (state.study||filterDraft||elements.sentinel.hidden)return;
   const total = state.view === "colors" ? state.colorRows.length : state.view === "brands" ? state.brandList.length : state.list.length;
   if (state.rendered >= total) return;
   if (elements.sentinel.getBoundingClientRect().top < window.innerHeight * 2.2) {
@@ -1441,7 +1476,7 @@ function computeColorRows() {
     if (!matchesQuery(row)) return;
     const labs = rowLabs(row);
     const regionOk = !state.regions.length || state.regions.includes(row.region);
-    const categoryOk = !state.cats.length || state.cats.includes(row.category);
+    const categoryOk = !state.cats.length || state.cats.includes(row.category)||state.cats.includes(row.linkedCategory);
     if (regionOk && categoryOk) {
       // A company belongs to the family its main color is closest to.
       const main = labs[0];
@@ -1485,7 +1520,7 @@ function computeColorRows() {
   if (target) rows.sort((a, b) => a.distance - b.distance);
   else if (state.sort === "name") rows.sort((a, b) => a.row.company.localeCompare(b.row.company, "ko"));
   else rows.sort((a, b) => hue(a.row) - hue(b.row) || a.row.company.localeCompare(b.row.company, "ko"));
-  state.colorRows = rows.map((entry) => entry.row);
+  state.colorRows = rows.map((entry) => entry.row).filter(row=>!state.unseen?.has(hashString(row.slug)));
   state.colorCounts = counts;
   state.colorFamilies = families;
 }
@@ -1550,7 +1585,7 @@ function createColorCard(row) {
   const actions = make("div", "card-actions");
   const all = [main, ...rest].map((swatch) => swatch.hex.toUpperCase());
   actions.append(
-    button("detail-button", "이미지 보기", () => setFilter({ view: "wall", brand: row.slug, q: "", kind: "all", color: "" })),
+    button("detail-button", "이미지 보기", () => showWholeBrand(row)),
     button("detail-button", "이 색으로 찾기", () => setFilter({ view: "wall", color: main.hex, brand: "" })),
     button("detail-button", "모두 복사", () => copyText(all.join(", "), "색상 코드를 복사했습니다.")),
   );
@@ -1588,14 +1623,14 @@ function createBrandCard(row, items) {
   const liveItems = items.length ? items : row.items.filter((item) => !item.archived);
   const cover = liveItems.find(item => item.kind === "showcase") || liveItems.find((item) => item.kind === "layout" && item.part === "hero" && item.variant === "desktop")
     || liveItems.find((item) => item.kind === "layout" && item.part === "page" && item.variant === "desktop")
-    || ["layout", "banner", "social", "photo", "logo", "graphic", "appicon", "favicon"].map((kind) => liveItems.find((item) => item.kind === kind)).find(Boolean);
+    || ["layout", "banner", "social", "photo", "logo", "graphic", "appicon", "favicon", "button", "icon"].map((kind) => liveItems.find((item) => item.kind === kind)).find(Boolean) || liveItems[0];
 
   const preview = button("card-preview", "", () => openBrand(row), { "aria-label": `${row.company} 이미지 전체 보기` });
   if (cover) {
     if (CONTAINED_KINDS.has(cover.kind)) preview.classList.add("is-contained");
     if (["layout", "showcase"].includes(cover.kind)) preview.classList.add("is-layout");
     const image = make("img");
-    image.src = tileSrc(cover);
+    previewSource(image,cover,preview);
     image.alt = "";
     image.loading = "lazy";
     image.decoding = "async";
@@ -1630,11 +1665,18 @@ function createBrandCard(row, items) {
 
   const actions = make("div", "card-actions");
   if (row.official_url) actions.append(link("공식 사이트", row.official_url, "official-link"));
-  actions.append(button("detail-button", "이미지 벽으로", () => setFilter({ view: "wall", brand: row.slug, q: "" })));
+  actions.append(button("detail-button", "이미지 벽으로", () => showWholeBrand(row)));
   actions.append(button("detail-button", "전체 보기", () => openBrand(row)));
 
   const save = button("card-save", "", () => { if (cover) toggleFavorite(cover); }, {"aria-label": `${row.company} 대표 이미지 찜하기`, "aria-pressed": String(cover && isFavorite(cover))});
   if (cover) { save.dataset.favoriteKey = cover.key; save.append(icon(isFavorite(cover) ? "heart-fill" : "heart")); heading.append(save); }
+  heading.append(followButton(row));
+  if(cover&&['button','icon'].includes(cover.kind)) {
+    preview.classList.add("sample-stack");
+    for(const entry of liveItems.slice(1,cover.kind==='icon'?4:3)){
+      const img=make("img");img.src=tileSrc(entry);img.loading="lazy";img.alt=itemCaption(entry);preview.append(img);
+    }
+  }
   if (row.collection === "gdweb") card.classList.add("gdweb-card");
   body.append(heading, renderCoverage(row));
   if (row.tags.length) {
@@ -1671,6 +1713,7 @@ function appendBrandBatch() {
 /* ---------- main render ---------- */
 
 function render({ keepScroll = false } = {}) {
+  const restoreFocus=rememberFocus();
   restoreSavedKeys();
   computeList();
   renderChrome();
@@ -1678,6 +1721,7 @@ function render({ keepScroll = false } = {}) {
   const isColors = state.view === "colors";
   const count = isColors ? state.colorRows.length : isBrands ? state.brandList.length : state.list.length;
   const companies = new Set(state.list.map((item) => item.row)).size;
+  const unit=state.collection==="gdweb"?"선정 기록":state.collection==="brands"?"브랜드":"기록";
   const partLabel = state.kind === "layout" && state.parts.length === 1 ? PART_LABELS[state.parts[0]] : "";
   const kindLabel = partLabel || (state.kind === "all" ? "이미지" : KIND_LABELS[state.kind]);
   if (isColors) {
@@ -1685,9 +1729,9 @@ function render({ keepScroll = false } = {}) {
   } else if (state.view === "saved") {
     elements.resultCount.textContent = `${boardName(state.board)} · ${numberFormat(state.list.length)}개`;
   } else if (isBrands) {
-    elements.resultCount.textContent = `${numberFormat(count)}개 ${state.collection === "gdweb" ? "선정 기록" : "사이트"} · ${numberFormat(state.list.length)}개 ${kindLabel}`;
+    elements.resultCount.textContent = `${numberFormat(count)}개 ${unit} · ${numberFormat(state.list.length)}개 ${kindLabel}`;
   } else {
-    elements.resultCount.textContent = `${numberFormat(state.list.length)}개 ${kindLabel} · ${numberFormat(companies)}개 사이트`;
+    elements.resultCount.textContent = `${numberFormat(state.list.length)}개 ${kindLabel} · ${numberFormat(companies)}개 ${unit}`;
   }
 
   elements.empty.hidden = count > 0;
@@ -1707,18 +1751,39 @@ function render({ keepScroll = false } = {}) {
   }
   elements.emptyReset.hidden = activeFilterCount() + (state.q ? 1 : 0) + (state.kind !== "all" ? 1 : 0) + (state.brand ? 1 : 0) === 0;
 
-  if (isColors) renderColors();
+  if(!count&&state.unseen){
+    elements.emptyTitle.textContent="저장한 뒤 새로 추가된 자료가 없습니다.";
+    elements.emptyDescription.textContent="새 자료만 필터를 해제하면 기존 검색 결과를 볼 수 있습니다.";
+    $("#alternatives").replaceChildren(button("quiet-button","기존 결과 보기",()=>setFilter({unseen:null})));
+  }else if(!count){if(state.view==="saved"&&boardItems().length){elements.emptyTitle.textContent="조건에 맞는 저장 자료가 없습니다.";elements.emptyDescription.textContent="보드의 자료는 그대로 유지됩니다.";}relaxedSearch();}
+  if (state.study) {elements.sentinel.hidden=true;state.rendered=0;}
+  else if (isColors) renderColors();
   else if (isBrands) renderBrands();
   else renderWall();
   updateSelectionBar();
   updateFavoriteChrome();
   writeUrl();
-  if (!keepScroll && window.scrollY > elements.wall.offsetTop) window.scrollTo({ top: 0 });
+  if (!keepScroll&&!filterDraft&&!catalogRuntime.restoring)window.scrollTo({top:0});
+  finishDesk();
+  restoreFocus();
 }
 
 function setFilter(patch) {
+  patch=reconcileIntent(patch);
+  if(filterDraft&&document.body.classList.contains("filters-open"))return previewFilters(patch);
+  if(state.study&&patch.study===undefined){
+    patch.study=false;
+    if(!patch.view&&state.view==='saved')patch.view='wall';
+  }
+  if(patch.q&&patch.kind===undefined){
+    const target=parseIntent(patch.q).tokens.find(([type])=>type==='kind'||type==='part');
+    if(target&&state.kind!=='all'&&state.kind!==(target[0]==='part'?'layout':target[1]))Object.assign(patch,kindPatch('all'));
+  }
   const viewChanged = patch.view && patch.view !== state.view;
-  if (viewChanged && patch.view === "saved") Object.assign(state, structuredClone(DEFAULT_FILTERS));
+  if(viewChanged&&!Object.hasOwn(patch,'visual'))state.visual=null;
+  if(!Object.hasOwn(patch,'unseen')&&patch.view)state.unseen=null;
+  if(patch.study===true)clearSelection();
+  if (viewChanged && patch.view === "saved") Object.assign(state, structuredClone(DEFAULT_FILTERS),{board:ALL_BOARD});
   Object.assign(state, patch);
   state.profile = "";
   if (viewChanged && patch.view !== "saved") state.board = HEART_BOARD;
@@ -1726,8 +1791,8 @@ function setFilter(patch) {
 }
 
 function resetFilters() {
-  const { view, board, collection } = state;
-  Object.assign(state, structuredClone(DEFAULT_FILTERS), { view, board, collection });
+  const { view, board } = state;state.visual=null;
+  Object.assign(state, structuredClone(DEFAULT_FILTERS), { view, board });
   refreshCatalogView({push:true});
 }
 
@@ -1736,11 +1801,11 @@ function resetFilters() {
 function toggleSelection(item, index, range = false) {
   if (range && state.lastSelectedIndex >= 0) {
     const [start, end] = [state.lastSelectedIndex, index].sort((a, b) => a - b);
-    state.list.slice(start, end + 1).forEach((entry) => state.selection.add(entry.key));
+    state.list.slice(start, end + 1).forEach(entry=>{state.selection.add(entry.key);state.selectedOrigins.set(entry.key,entry)});
   } else if (state.selection.has(item.key)) {
-    state.selection.delete(item.key);
+    state.selection.delete(item.key);state.selectedOrigins.delete(item.key);
   } else {
-    state.selection.add(item.key);
+    state.selection.add(item.key);state.selectedOrigins.set(item.key,item);
   }
   state.lastSelectedIndex = index;
   syncSelectionMarks();
@@ -1756,18 +1821,22 @@ function syncSelectionMarks() {
 }
 
 function selectedItems() {
-  return [...state.selection].map((key) => state.itemByKey.get(key) || state.list.find((item) => item.key === key)).filter(Boolean);
+  return [...state.selection].map(key=>state.selectedOrigins.get(key)||state.itemByKey.get(key)).filter(Boolean);
 }
 
 function updateSelectionBar() {
   const count = state.selection.size;
-  elements.selectionBar.hidden = count === 0;
+  elements.selectionBar.hidden = count===0&&!selecting;
+  $('#sel-compare').disabled=count<2;
+  for(const id of ['sel-board','sel-sources','sel-zip','sel-heart'])$('#'+id).disabled=!count;
+  $('#multi').setAttribute('aria-pressed',String(selecting||!!count));
   elements.selectionCount.textContent = `${numberFormat(count)}개 선택`;
-  document.body.classList.toggle("has-selection", count > 0);
+  document.body.classList.toggle("has-selection", selecting||count > 0);
 }
 
 function clearSelection() {
-  state.selection.clear();
+  selecting=false;
+  state.selection.clear();state.selectedOrigins.clear();
   state.lastSelectedIndex = -1;
   syncSelectionMarks();
 }
@@ -1797,8 +1866,12 @@ function persistSavedState() {
     localStorage.setItem(BOARDS_STORAGE_KEY, JSON.stringify(state.boards));
     if (state.syncId) localStorage.setItem(SYNC_STORAGE_KEY, state.syncId);
     else localStorage.removeItem(SYNC_STORAGE_KEY);
+    state.storageFailed=false;
+    if(!state.syncId)setSyncStatus("이 브라우저에 저장됨","ok");
   } catch {
-    setSyncStatus("브라우저 저장을 사용할 수 없음", "error");
+    state.storageFailed=true;
+    setSyncStatus("브라우저 저장 실패 · 백업 필요", "error");
+    toast("기기에 저장하지 못했습니다. 보관함에서 백업을 저장하세요.","error");
   }
 }
 
@@ -1817,6 +1890,7 @@ function isFavorite(item) {
 function recordFor(item) {
   const previous = state.favorites[item.key] || {};
   return {
+    origin:item.row.slug,
     selected: Boolean(previous.selected),
     boards: Array.isArray(previous.boards) ? [...previous.boards] : [],
     updatedAt: new Date().toISOString(),
@@ -1835,7 +1909,7 @@ function setFavorite(item, selected) {
 function toggleFavorite(item) {
   setFavorite(item, !isFavorite(item));
   savedChanged();
-  toast(isFavorite(item) ? "찜 목록에 담았습니다." : "찜을 해제했습니다.");
+  if(!state.storageFailed)toast(isFavorite(item) ? "찜 목록에 담았습니다." : "찜을 해제했습니다.");
 }
 
 function liveBoards() {
@@ -1845,12 +1919,13 @@ function liveBoards() {
 }
 
 function boardName(id) {
+  if(id===ALL_BOARD)return "저장한 자료";if(id===UNFILED)return "미분류";
   if (id === HEART_BOARD) return "찜한 이미지";
   return state.boards[id]?.name || "보드";
 }
 
 function boardMemberCount(id) {
-  return Object.values(state.favorites).filter((record) => (id === HEART_BOARD ? record?.selected : record?.boards?.includes(id))).length;
+  return Object.values(state.favorites).filter(r=>isOnBoard(r,id)).length;
 }
 
 function createBoard(name) {
@@ -1887,8 +1962,8 @@ function updateFavoriteChrome() {
 }
 
 function renderBoardTabs() {
-  const tabs = [[HEART_BOARD, boardName(HEART_BOARD)], ...liveBoards().map(([id, board]) => [id, board.name])];
-  if (state.board !== HEART_BOARD && !state.boards[state.board]) state.board = HEART_BOARD;
+  const tabs = [[ALL_BOARD,boardName(ALL_BOARD)],[HEART_BOARD,boardName(HEART_BOARD)],[UNFILED,boardName(UNFILED)], ...liveBoards().map(([id, board]) => [id, board.name])];
+  if (!builtInBoard(state.board) && !state.boards[state.board])state.board=ALL_BOARD;
   const fragment = document.createDocumentFragment();
   tabs.forEach(([id, name]) => {
     const tab = button("board-tab", "", () => setFilter({ board: id }), { role: "tab", "aria-selected": String(state.board === id) });
@@ -1904,7 +1979,7 @@ function renderBoardTabs() {
     setFilter({ board: id });
   }), "plus"));
   elements.boardTabs.replaceChildren(fragment);
-  const custom = state.board !== HEART_BOARD;
+  const custom = customBoard();
   elements.boardRename.hidden = !custom;
   elements.boardDelete.hidden = !custom;
 }
@@ -1945,7 +2020,9 @@ function renderBoardOptions() {
 
 async function openViewer(list, index) {
   if (!list.length) return;
-  try { await ensureCatalogDetails([list[index]?._catalogGroup]); } catch { toast("일부 상세 정보를 불러오지 못했습니다. 이미지는 확인할 수 있습니다.", "error"); }
+  const ticket=++viewerTicket;
+  try { await prepareItem(list[index]); } catch { toast("일부 상세 정보를 불러오지 못했습니다. 이미지는 확인할 수 있습니다.", "error"); }
+  if(ticket!==viewerTicket)return;
   state.viewer.list = list;
   state.viewer.index = Math.max(0, Math.min(index, list.length - 1));
   state.viewer.zoom = false;
@@ -1962,7 +2039,9 @@ async function stepViewer(delta) {
   const { list } = state.viewer;
   if (!list.length) return;
   state.viewer.index = (state.viewer.index + delta + list.length) % list.length;
-  try { await ensureCatalogDetails([list[state.viewer.index]?._catalogGroup]); } catch { toast("상세 정보를 불러오지 못했습니다.", "error"); }
+  const ticket=++viewerTicket;
+  try { await prepareItem(list[state.viewer.index]); } catch { toast("상세 정보를 불러오지 못했습니다.", "error"); }
+  if(ticket!==viewerTicket||!elements.viewer.open)return;
   state.viewer.zoom = false;
   renderViewer();
 }
@@ -2007,6 +2086,7 @@ function renderViewer() {
   elements.viewerKind.textContent = `${kindText}${item.archived ? " · 지난 버전" : ""}`;
   renderResolutionNote(item);
   renderViewerActions();
+  renderContext(item,media);
 
   const facts = [
     ["해상도", item.width ? `${numberFormat(item.width)} × ${numberFormat(item.height)}` : "미확인"],
@@ -2016,7 +2096,7 @@ function renderViewer() {
   ];
   if (!item.region) facts.splice(3, 0, ["용량", formatBytes(item.bytes)]);
   if (item.kind === "layout" && item.label && !["page", "hero"].includes(item.part)) facts.unshift(["내용", item.label]);
-  if (item.kind === "button" && item.style) {
+  if (item.kind === "button" && !item.capturedStyles && item.style) {
     const style = item.style;
     facts.unshift(["버튼 글자", item.label || "-"]);
     facts.push(["형태", `${BUTTON_VARIANT_OPTIONS.find((o) => o.id === style.variant)?.label || ""} · ${BUTTON_SHAPE_OPTIONS.find((o) => o.id === style.shape)?.label || ""}`]);
@@ -2037,6 +2117,7 @@ function renderViewer() {
     const sourceTypes = { svg: "인라인 SVG", img: "이미지 파일", background: "CSS 배경", font: "아이콘 폰트" };
     if (sourceTypes[item.sourceType]) facts.push(["만든 방식", sourceTypes[item.sourceType]]);
   }
+  if(item.capturedStyles&&!item.capturedStyles.fontWeight)facts.push(["글자 굵기","미수집"]);
   if (item.kind === "showcase") facts.push(["화면 구분", "GDWEB 선정 당시 이미지"]);
   if (item.date) facts.push([item.dateLabel, item.date]);
   if (item.truncated) facts.push(["참고", "긴 페이지라 일부만 캡처"]);
@@ -2059,10 +2140,11 @@ function renderViewer() {
       swatch.append(make("span", "", hex.toUpperCase()));
       swatches.append(swatch);
     });
-    const search = button("text-button", "이 색으로 이미지 찾기", () => {
-      closeViewer();
-      setFilter({ color: item.analysis.p[0][0], view: state.view === "saved" ? "wall" : state.view });
-    });
+    const search = make("div","palette-search");
+    item.analysis.p.forEach(([hex])=>{const find=button("text-button",hex.toUpperCase()+" 찾기", () => {
+      closeViewer();elements.brandDialog.close();
+      setFilter({...structuredClone(DEFAULT_FILTERS),color:hex});
+    });search.append(find)});
     elements.viewerPalette.append(heading, swatches, search);
   }
 
@@ -2072,7 +2154,7 @@ function renderViewer() {
     const heading = make("div", "palette-heading");
     heading.append(make("h3", "", "회사 포인트 컬러"), button("text-button", "컬러 보기", () => {
       closeViewer();
-      setFilter({ view: "colors", brand: item.row.slug, q: "", color: "" });
+      elements.brandDialog.close();setFilter({...structuredClone(DEFAULT_FILTERS),view:"colors",brand:item.row.slug});
     }));
     const row = make("div", "brand-palette-row");
     brandColors.slice(0, 5).forEach((swatch) => {
@@ -2094,7 +2176,7 @@ function renderViewer() {
   links.push(button("", "출처 정보 복사", () => copyText(sourceLine(item), "출처 정보를 복사했습니다.")));
   links.push(button("", "이 회사 이미지 모두 보기", () => {
     closeViewer();
-    setFilter({ view: "wall", brand: item.row.slug, q: "", kind: "all" });
+    showWholeBrand(item.row);
   }));
   elements.viewerLinks.replaceChildren(...links);
 
@@ -2151,6 +2233,7 @@ function viewerMedia(item) {
   image.alt = `${item.row.company} ${KIND_LABELS[item.kind]}${item.label ? ` ${item.label}` : ""}`;
   prepareReferenceImage(image, item);
   image.addEventListener("load", () => {
+    if(image.dataset.fallback)return;
     item.width = image.naturalWidth; item.height = image.naturalHeight; item.ratio = item.width / item.height;
     if (currentItem() !== item) return;
     renderResolutionNote(item);
@@ -2158,6 +2241,11 @@ function viewerMedia(item) {
     facts.forEach(fact => { if (fact.querySelector("dt")?.textContent === "해상도") fact.querySelector("dd").textContent = `${numberFormat(item.width)} × ${numberFormat(item.height)}`; });
   });
   image.addEventListener("error", () => {
+    if(item.thumb&&image.getAttribute("src")!==item.thumb){
+      image.dataset.fallback="1";image.src=item.thumb;
+      if(currentItem()===item)$("#context-tools").append(make("p","","원본 연결이 어려워 저장된 미리보기를 표시합니다."));
+      return;
+    }
     if (currentItem() !== item) return;
     const error = make("div", "image-unavailable", "원본에 연결할 수 없습니다.");
     error.append(button("quiet-button", "다시 시도", renderViewer));
@@ -2169,7 +2257,7 @@ function viewerMedia(item) {
 
 function buttonCss(item) {
   if (item.capturedStyles) {
-    const names = {font:"font-family",fontSize:"font-size",color:"color",background:"background",borderRadius:"border-radius",border:"border",padding:"padding"};
+    const names = {fontWeight:"font-weight",font:"font-family",fontSize:"font-size",color:"color",background:"background",borderRadius:"border-radius",border:"border",padding:"padding"};
     return Object.entries(names).filter(([key]) => item.capturedStyles[key]).map(([key,name]) => `${name}: ${item.capturedStyles[key]};`).join("\n");
   }
   const style = item.style || {};
@@ -2180,9 +2268,9 @@ function buttonCss(item) {
     `border-radius: ${style.shape === "pill" ? 999 : style.radius}px;`,
     `height: ${style.height}px;`,
     `font-size: ${style.font_size}px;`,
-    `font-weight: ${style.font_weight};`,
+    style.font_weight?`font-weight: ${style.font_weight};`:"",
   ];
-  return [`/* ${item.row.company} 버튼: ${item.label} */`, ...lines.filter(Boolean)].join("\n");
+  return [`/* ${item.row.company} · ${item.label} · 캡처 기반 근사 CSS */`, ...lines.filter(Boolean)].join("\n");
 }
 
 // The image bytes of an item; crops are cut out of their full-page capture.
@@ -2230,31 +2318,6 @@ function hamming(a, b) {
   return distance;
 }
 
-function similarItems(item, limit = 12) {
-  const labs = itemLabs(item);
-  const scored = [];
-  state.items.forEach((other) => {
-    if (other.kind !== item.kind || (item.part && other.part !== item.part)) return;
-    if (other === item || other.sha === item.sha || other.archived || other.row === item.row) return;
-    let score = Infinity;
-    if (item.dhash && other.dhash) {
-      const distance = hamming(item.dhash, other.dhash);
-      if (distance <= 12) score = distance * 2;
-    }
-    if (labs.length && other.analysis) {
-      const sameKind = other.kind === item.kind ? 0 : 14;
-      const top = labs.slice(0, 3);
-      const otherLabs = itemLabs(other).slice(0, 3);
-      if (otherLabs.length) {
-        const colorScore = top.reduce((sum, { lab, weight }) => sum + weight * Math.min(...otherLabs.map((entry) => labDistance(lab, entry.lab))), 0) / Math.max(0.01, top.reduce((sum, entry) => sum + entry.weight, 0));
-        score = Math.min(score, colorScore + sameKind + Math.abs(Math.log(other.ratio / item.ratio)) * 8);
-      }
-    }
-    if (score < 40) scored.push([score, other]);
-  });
-  return scored.sort((a, b) => a[0] - b[0]).slice(0, limit).map(([, other]) => other);
-}
-
 function relatedStrip(title, items, note = "") {
   if (!items.length) return null;
   const section = make("section", "related");
@@ -2287,14 +2350,14 @@ function renderRelated(item) {
   const closeness = (entry) => (entry.kind === item.kind ? 0 : 2) + (entry.part === item.part ? 0 : 1);
   const sameBrand = item.row.items.filter((entry) => !entry.archived && entry !== item).sort((a, b) => closeness(a) - closeness(b)).slice(0, 18);
   sections.push(relatedStrip("같은 회사", sameBrand));
-  sections.push(relatedStrip("비슷한 이미지", similarItems(item), "형태·색감 기준"));
+  sections.push(similarityPanel(item));
   elements.viewerRelated.replaceChildren(...sections.filter(Boolean));
 }
 
 function preloadNeighbors() {
   [-1, 1].forEach((delta) => {
     const neighbor = state.viewer.list[(state.viewer.index + delta + state.viewer.list.length) % state.viewer.list.length];
-    if (neighbor && neighbor.thumb) new Image().src = neighbor.thumb;
+    if (!studioPrefs.lite && neighbor && neighbor.thumb) new Image().src = neighbor.thumb;
   });
 }
 
@@ -2319,7 +2382,7 @@ function setViewerBackground(bg) {
 /* ---------- brand dialog ---------- */
 
 async function openBrand(row) {
-  try { await Promise.all([ensureCatalogDetails(row.items.map(item=>item._catalogGroup)),ensureCatalogColors()]); } catch { toast("일부 상세 정보를 불러오지 못했습니다.","error"); }
+  try { await Promise.all([ensureAllRows(),ensureCatalogDetails(row.items.map(item=>item._catalogGroup)),ensureCatalogColors()]); } catch { toast("일부 상세 정보를 불러오지 못했습니다.","error"); }
   state.profile = row.slug;
   rememberReference(row);
   elements.brandCategory.textContent = [categoryLabel(row.category), row.sub, REGION_OPTIONS.find((o) => o.id === row.region)?.label].filter(Boolean).join(" · ");
@@ -2329,12 +2392,13 @@ async function openBrand(row) {
   if (row.official_url) actions.push(withIcon(link("공식 사이트", row.official_url, "quiet-button"), "arrow-square-out"));
   actions.push(withIcon(button("quiet-button", "이미지 벽으로 보기", () => {
     elements.brandDialog.close();
-    setFilter({ view: "wall", brand: row.slug, q: "", kind: "all" });
+    showWholeBrand(row);
   }), "squares-four"));
   if (row.gdweb_url) actions.push(withIcon(link("GDWEB 소개", row.gdweb_url, "quiet-button"), "arrow-square-out"));
   actions.push(withIcon(button("quiet-button", "사이트 자료 ZIP", () => exportZip(row.items.filter(i => !i.archived), row.company)), "download-simple"));
   elements.brandActions.replaceChildren(...actions);
-  elements.brandActions.append(renderCoverage(row));
+  elements.brandActions.append(followButton(row,true),renderCoverage(row));
+  renderTimeline(row);
 
   const fragment = document.createDocumentFragment();
   if (row.collection === "gdweb") {
@@ -2419,11 +2483,12 @@ async function openCompare(items) {
     toast("비교하려면 이미지를 2개 이상 선택하세요.", "error");
     return;
   }
+  if(items.length>6)return chooseComparison(items);
   try { await ensureCatalogDetails(items.map(item=>item._catalogGroup)); } catch { toast("일부 상세 정보를 불러오지 못했습니다.","error"); }
   const columns = items.slice(0, 6).map((item) => {
     const column = make("article", "compare-column");
     const head = make("header");
-    head.append(make("strong", "", item.row.company), make("span", "", `${itemCaption(item)} · ${item.width}×${item.height} · ${deviceLabel(item.variant)}`));
+    head.append(make("strong", "", item.row.company), make("span", "", `${itemCaption(item)} · ${item.width?item.width+"×"+item.height:"크기 미확인"} · ${deviceLabel(item.variant)}`));
     const scroller = make("div", `compare-media${CONTAINED_KINDS.has(item.kind) ? " is-contained" : ""}`);
     scroller.append(viewerMedia(item));
     scroller.addEventListener("scroll", () => {
@@ -2443,12 +2508,14 @@ async function openCompare(items) {
       dot.title = hex;
       palette.append(dot);
     });
+    decorateComparison(item,head,palette);
     column.append(head, scroller, palette);
     return column;
   });
   if (items.length > 6) toast("최대 6개까지 비교합니다.");
   elements.compareContent.style.setProperty("--compare-count", String(columns.length));
   elements.compareContent.replaceChildren(...columns);
+  configureComparison(items,columns);
   elements.compareDialog.showModal();
 }
 
@@ -2580,13 +2647,14 @@ function csvCell(value) {
   return `"${String(value ?? "").replaceAll('"', '""')}"`;
 }
 
-async function performZipExport(items, name) {
+async function performZipExport(items, name, request) {
   if (!items.length) { toast("저장할 이미지가 없습니다.", "error"); return; }
   const files = [];
   let skipped = 0;
   const rows = [["파일 / 상태", "회사", "유형", "기기", "가로", "세로", "형식", "날짜", "원본 URL", "공식 사이트", "GDWEB 소개"]];
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
+    if(request?.stopped)return;
     $("#export-progress").textContent = `ZIP 준비 중 ${index + 1} / ${items.length}`;
     let fileName = "외부 원본: URL에서 직접 저장";
     if (!isRemoteImage(item)) {
@@ -2594,7 +2662,7 @@ async function performZipExport(items, name) {
         const blob = await itemBlob(item);
         fileName = fileNameFor(item, index + 1);
         files.push({ name: fileName, data: new Uint8Array(await blob.arrayBuffer()) });
-      } catch { fileName = "파일을 불러오지 못함: 원본 URL 확인"; skipped += 1; }
+      } catch { request?.failed.push(item);fileName = "파일을 불러오지 못함: 원본 URL 확인"; skipped += 1; }
     } else { skipped += 1; }
     rows.push([fileName, item.row.company, KIND_LABELS[item.kind], deviceLabel(item.variant), item.width, item.height, item.format, item.date, item.sourceUrl || new URL(item.path, location.href).href, item.row.official_url, item.row.gdweb_url]);
   }
@@ -2609,6 +2677,7 @@ async function performZipExport(items, name) {
     files.push({name:"외부-원본-링크.html",data:new TextEncoder().encode('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>외부 원본 링크</title>'+links.outerHTML)});
   }
   const stamp = new Date().toISOString().slice(0, 10);
+  if(request?.stopped)return;
   saveBlob(buildZip(files), `${name.replace(/[\\/:*?"<>|♥\s]+/g, "-") || "레퍼런스"}_${stamp}.zip`);
   toast(`${numberFormat(imageCount)}개 이미지 저장${skipped ? `, 외부·미포함 ${skipped}개는 출처.csv에서 확인` : ""}.`);
 }
@@ -2635,6 +2704,7 @@ function compactRecords(records) {
     if (record?.selected || boards.length || timestamp >= cutoff) {
       compact[key] = { s: record?.selected ? 1 : 0, t: timestamp };
       if (boards.length) compact[key].b = boards;
+      if(record.origin)compact[key].o=record.origin;
     }
   });
   return compact;
@@ -2647,6 +2717,7 @@ function expandRecords(records) {
     const base = item ? recordFor(item) : { asset: { path: key } };
     expanded[key] = {
       ...base,
+      origin:record?.o||base.origin,
       selected: Boolean(record?.s),
       boards: Array.isArray(record?.b) ? record.b.map(String) : [],
       updatedAt: new Date(Number(record?.t) || Date.now()).toISOString(),
@@ -2656,7 +2727,7 @@ function expandRecords(records) {
 }
 
 function compactBoards(boards) {
-  return Object.fromEntries(Object.entries(boards).map(([id, board]) => [id, { n: board.name, c: board.createdAt, t: Date.parse(board.updatedAt) || 0, d: board.deleted ? 1 : 0 }]));
+  return Object.fromEntries(Object.entries(boards).map(([id, board]) => [id, { n: board.name, c: board.createdAt, t: Date.parse(board.updatedAt) || 0, o:board.order, d: board.deleted ? 1 : 0 }]));
 }
 
 function expandBoards(boards) {
@@ -2664,7 +2735,7 @@ function expandBoards(boards) {
     name: cleanText(board?.n) || "보드",
     createdAt: board?.c || new Date(0).toISOString(),
     updatedAt: new Date(Number(board?.t) || 0).toISOString(),
-    deleted: Boolean(board?.d),
+    deleted: Boolean(board?.d),order:Array.isArray(board?.o)?board.o.filter(k=>typeof k==="string"):[],
   }]));
 }
 
@@ -2692,7 +2763,8 @@ function updateSyncDialog() {
   elements.syncDisconnected.hidden = connected;
   elements.syncConnected.hidden = !connected;
   elements.syncCodeOutput.textContent = connected ? state.syncId : "";
-  setSyncStatus(connected ? "온라인 동기화 연결됨" : "이 기기에 저장 중", connected ? "ok" : "");
+  if(state.storageFailed)return setSyncStatus("브라우저 저장 실패 · 백업 필요","error");
+  setSyncStatus(connected ? (state.lastSync?"마지막 동기화 "+state.lastSync:"온라인 동기화 연결됨") : "이 브라우저에 보관", connected ? "ok" : "");
 }
 
 async function fetchRemote(syncId) {
@@ -2727,18 +2799,19 @@ async function mergeRemote(syncId) {
 async function syncNow({ quiet = false } = {}) {
   if (!state.syncId || state.syncing) return;
   state.syncing = true;
-  setSyncStatus("동기화 중…");
+  if(!state.storageFailed)setSyncStatus("동기화 중…");
   if (!quiet) setSyncMessage("최신 보관함을 확인하고 있습니다.");
   try {
     await mergeRemote(state.syncId);
     persistSavedState();
     updateFavoriteChrome();
     if (state.view === "saved") render({ keepScroll: true });
-    setSyncStatus("온라인 동기화 완료", "ok");
+    state.lastSync=new Date().toLocaleTimeString("ko-KR");
+    if(!state.storageFailed)setSyncStatus("마지막 동기화 "+state.lastSync,"ok");
     if (!quiet) setSyncMessage("다른 컴퓨터와 같은 목록으로 맞췄습니다.", "ok");
   } catch (error) {
     console.error(error);
-    setSyncStatus("동기화 실패 · 이 기기에 보관", "error");
+    setSyncStatus(state.storageFailed?"저장 실패 · 백업 필요":"동기화 실패 · 브라우저에 보관","error");
     if (!quiet) setSyncMessage(error.message || "동기화하지 못했습니다.", "error");
   } finally {
     state.syncing = false;
@@ -2845,17 +2918,8 @@ function setupEvents() {
   const deck = document.querySelector(".deck");
   new ResizeObserver(() => elements.root.style.setProperty("--deck-height", `${deck.offsetHeight}px`)).observe(deck);
 
-  let searchTimer = 0;
-  elements.search.addEventListener("input", () => {
-    window.clearTimeout(searchTimer);
-    searchTimer = window.setTimeout(() => {
-      const value = elements.search.value.trim();
-      const hex = value.match(/^#?([0-9a-f]{6})$/i);
-      if (hex) setFilter({ color: `#${hex[1].toLowerCase()}`, q: "" });
-      else setFilter({ q: value ? elements.search.value : "" });
-    }, 140);
-  });
-  elements.viewButtons.forEach((element) => element.addEventListener("click", () => setFilter({ view: element.dataset.view })));
+  setupDesk();
+  elements.viewButtons.forEach(el=>el.addEventListener("click",()=>switchView(el.dataset.view)));
   elements.sort.addEventListener("change", () => setFilter({ sort: elements.sort.value }));
   elements.shuffle.addEventListener("click", () => setFilter({ seed: Math.floor(Math.random() * 1e9) }));
   elements.density.addEventListener("click", (event) => {
@@ -2871,8 +2935,8 @@ function setupEvents() {
     state.brand = "";
     resetFilters();
   });
-  elements.filterOpen.addEventListener("click", () => document.body.classList.add("filters-open"));
-  elements.filterClose.addEventListener("click", () => document.body.classList.remove("filters-open"));
+  elements.filterOpen.addEventListener("click",openFilters);
+  elements.filterClose.addEventListener("click",()=>closeFilters(false));
 
   elements.wall.addEventListener("click", (event) => {
     const target = event.target.closest("[data-action]");
@@ -2883,12 +2947,12 @@ function setupEvents() {
     if (!item) return;
     if (target.dataset.action === "heart") toggleFavorite(item);
     else if (target.dataset.action === "select") toggleSelection(item, index, event.shiftKey);
-    else if (state.selection.size && (event.shiftKey || event.metaKey || event.ctrlKey)) toggleSelection(item, index, event.shiftKey);
+    else if (selecting || (state.selection.size && (event.shiftKey || event.metaKey || event.ctrlKey))) toggleSelection(item, index, event.shiftKey);
     else openViewer(state.list, index);
   });
 
   new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) {
+    if (!state.study&&!filterDraft&&entries.some((entry) => entry.isIntersecting)) {
       if (state.view === "colors") appendColorBatch(); else if (state.view === "brands") appendBrandBatch(); else appendBatch();
       window.requestAnimationFrame(fillViewport);
     }
@@ -2901,10 +2965,12 @@ function setupEvents() {
     lastWidth = window.innerWidth;
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
+      if(state.study||filterDraft)return;
+      finishDesk();
       if (state.view !== "brands" && state.view !== "colors" && state.rows.length) {
         const shown = state.rendered;
         setupColumns();
-        while (state.rendered < shown) appendBatch();
+        while (state.rendered < Math.min(shown,state.list.length)) appendBatch();
       }
     }, 180);
   });
@@ -2920,10 +2986,8 @@ function setupEvents() {
   document.getElementById("sel-compare").addEventListener("click", () => openCompare(selectedItems()));
   document.getElementById("sel-zip").addEventListener("click", () => exportZip(selectedItems(), "선택한-레퍼런스"));
   document.getElementById("sel-sources").addEventListener("click", () => copySources(selectedItems()));
-  document.getElementById("sel-all").addEventListener("click", () => {
-    state.list.forEach((item) => state.selection.add(item.key));
-    syncSelectionMarks();
-  });
+  $("#sel-all").addEventListener("click",chooseSelectionScope);
+  $("#sel-more").addEventListener("click",selectionMenu);
   document.getElementById("sel-clear").addEventListener("click", clearSelection);
 
   elements.boardRename.addEventListener("click", () => {
@@ -2978,7 +3042,7 @@ function setupEvents() {
     const target = event.target.closest("[data-bg]");
     if (target) setViewerBackground(target.dataset.bg);
   });
-  elements.viewer.addEventListener("close", () => writeUrl());
+  elements.viewer.addEventListener("close", () => {viewerTicket++;writeUrl()});
   let touchStart = null;
   elements.viewerCanvas.addEventListener("touchstart", (event) => {
     touchStart = event.touches[0];
@@ -3012,7 +3076,7 @@ function setupEvents() {
   elements.syncCopy.addEventListener("click", () => copyText(state.syncId, "동기화 코드를 복사했습니다."));
   elements.syncNow.addEventListener("click", () => syncNow());
   elements.syncDisconnect.addEventListener("click", () => {
-    state.syncId = "";
+    state.syncId = "";state.lastSync="";
     persistSavedState();
     updateSyncDialog();
     setSyncMessage("온라인 연결만 해제했습니다. 현재 보관함은 이 기기에 남아 있습니다.");
@@ -3033,16 +3097,17 @@ function setupEvents() {
     catalogRuntime.restoring=true;
     try {
       await Promise.all([elements.viewer,elements.brandDialog].filter(dialog=>dialog.open).map(dialog=>new Promise(resolve=>{dialog.addEventListener('close',resolve,{once:true});dialog.close();})));
+      if(filterDraft)closeFilters(false);
       const itemKey=readUrl();
       await refreshCatalogView();
-      if(itemKey&&state.itemByKey.has(itemKey))await openViewer([state.itemByKey.get(itemKey)],0);
+      if(itemKey&&findOrigin(itemKey))await openViewer([findOrigin(itemKey)],0);
       else if(state.profile&&state.rowBySlug.has(state.profile))await openBrand(state.rowBySlug.get(state.profile));
     } finally {catalogRuntime.restoring=false;writeUrl();}
   });
 
   document.addEventListener("keydown", (event) => {
     const typing = event.target.closest?.("input, select, textarea, [contenteditable]");
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || filterDraft) return;
 
     if (elements.viewer.open && !typing && !document.querySelector('dialog[open]:not(#viewer):not(#brand-dialog)')) {
       const item = currentItem();
@@ -3088,7 +3153,7 @@ function setupEvents() {
       setFilter({ kind: KINDS[Number(event.key)].id, parts: [], bvariants: [], bshapes: [], areas: [] });
     } else if (event.key === "Escape") {
       if (document.body.classList.contains("filters-open")) document.body.classList.remove("filters-open");
-      else if (state.selection.size) clearSelection();
+      else if (state.selection.size||selecting) clearSelection();
     }
   });
 }
