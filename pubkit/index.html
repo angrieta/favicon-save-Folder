@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pubkit — 퍼블리셔 작업실</title>
+  <meta name="description" content="반응형 컴포넌트를 직접 고치고 테스트하는 웹 퍼블리셔 작업실. HTML, CSS, JS 예제와 CSS 생성 도구, 실무 문제 해결 사전.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="vendor/icons.css">
+  <link rel="stylesheet" href="vendor/codemirror.css">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="tools.css">
+  <script>try {document.documentElement.dataset.theme=localStorage.getItem('pubkit.theme')||'light'} catch {}</script>
+  <script defer src="vendor/codemirror.js"></script>
+  <script defer src="vendor/xml.js"></script>
+  <script defer src="vendor/css.js"></script>
+  <script defer src="vendor/javascript.js"></script>
+  <script defer src="vendor/htmlmixed.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 이동</a>
+  <header class="mast">
+    <div class="shell header-row">
+      <a href="#gallery" class="brand" aria-label="Pubkit 처음으로"><img src="mark.svg" alt="" width="32" height="32">Pubkit</a>
+      <nav aria-label="작업실">
+        <a href="#gallery">컴포넌트</a>
+        <a href="#tools">CSS 도구</a>
+        <a href="#guide">실무 사전</a>
+        <a href="#saved">보관함<span id="save-total"></span></a>
+      </nav>
+      <div class="utilities">
+        <a class="original" href="../" target="_blank" rel="noopener">브랜드 레퍼런스<i class="ph ph-arrow-up-right" aria-hidden="true"></i></a>
+        <a class="icon" href="https://github.com/angrieta/favicon-save-Folder/tree/landing/pubkit" target="_blank" rel="noopener" aria-label="GitHub 소스 보기" title="GitHub 소스 보기"><i class="ph ph-github-logo"></i></a>
+        <button class="icon" id="theme" aria-label="다크 모드로 전환"><i class="ph ph-moon"></i></button>
+      </div>
+    </div>
+  </header>
+  <main class="shell" id="main" tabindex="-1">
+    <div class="page-heading">
+      <h1>컴포넌트</h1>
+      <span id="total" aria-live="polite"></span>
+      <label class="search">
+        <i class="ph ph-magnifying-glass"></i>
+        <input type="search" id="search" placeholder="이름, 기능, 키워드로 검색" aria-label="컴포넌트 검색" autocomplete="off">
+        <kbd>/</kbd>
+      </label>
+    </div>
+    <section id="browser" aria-label="자료 탐색">
+      <div class="controls">
+        <div class="categories" role="group" aria-label="카테고리"></div>
+        <div class="sorters">
+          <div class="sort"><select aria-label="정렬" id="order"><option value="featured">추천순</option><option value="name">이름순</option><option value="recent">최근 본 순</option></select><i class="ph ph-caret-down"></i></div>
+          <div class="layouts">
+            <button class="icon" data-layout="grid" title="기본 그리드" aria-label="기본 그리드"><i class="ph ph-squares-four"></i></button>
+            <button class="icon" data-layout="compact" title="작은 그리드" aria-label="작은 그리드"><i class="ph ph-grid-nine"></i></button>
+          </div>
+        </div>
+      </div>
+      <div id="results"></div>
+    </section>
+    <div id="tools" hidden></div>
+    <noscript>예제를 실행하려면 자바스크립트를 허용해 주세요.</noscript>
+  </main>
+  <footer class="shell foot"><span>Pubkit</span><a href="../?collection=feed" target="_blank" rel="noopener">새 디자인 레퍼런스 <i class="ph ph-arrow-up-right"></i></a><button id="top">맨 위로 <i class="ph ph-arrow-up"></i></button></footer>
+  <dialog id="lab" aria-labelledby="lab-name"></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
