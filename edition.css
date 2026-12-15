@@ -7,12 +7,9 @@ body .shell{width:min(1780px,100% - var(--gutter) * 2);max-width:none;margin-inl
 body .workspace{display:block;padding:0 0 100px}
 body .deck{background:var(--bg);border-bottom:1px solid var(--line);box-shadow:none}
 body .topbar{display:flex;align-items:center;gap:clamp(18px,2.25vw,46px);min-height:76px;padding:0}
-body .brand{gap:10px;display:flex;align-items:center;flex:none;color:var(--ink)}
-body .brand-name{display:block;font-size:20px;letter-spacing:-.064em;font-weight:830}
-body .brand .brand-mark{display:flex;gap:2px;width:28px;height:25px;transform:skewX(-16deg);background:none;margin:0 3px}
-body .brand .brand-mark i:nth-child(n){border-radius:0;background:var(--ink);flex:1}
-body .brand .brand-mark i:first-child{background:var(--accent)}
-body .brand .brand-mark i:last-child{height:74%;margin-top:auto}
+body .brand{--ink:#202124;--accent:#dc502c;flex:none}
+:root[data-theme=dark] .brand{--ink:#eeeeef;--accent:#f17b58}
+body .brand-name{display:block}
 .deck .view-switch{order:1;height:76px;display:flex;align-items:stretch;gap:clamp(18px,2vw,34px);margin-right:auto;background:none;width:auto;overflow:visible;flex:none}
 .deck .view-switch button,.browse-tabs button,.bare,.feature,.reference-row,.follow,#visual-open{display:inline-flex;justify-content:center;align-items:center;gap:6px;background:none;color:var(--muted);border:0;padding:0;border-radius:0;font:inherit;white-space:nowrap;cursor:pointer}
 .deck .view-switch button{font-size:15px;letter-spacing:-.035em;font-weight:600;position:relative;min-height:0;box-shadow:none}
@@ -186,7 +183,6 @@ body.filters-open #filter-scrim{display:block;z-index:50}
 @media(max-width:640px){
   :root{--gutter:16px}
   body .topbar{grid-template-areas:"brand tools" "search search" "nav nav";gap:6px 0;padding-top:6px}
-  .deck .brand-name{font-size:18px}.deck .brand .brand-mark{width:24px;height:21px}
   .deck .view-switch{height:41px;width:100%;gap:0;justify-content:space-between}
   .deck .view-switch button{font-size:14px;flex:0 1 auto}
   .deck .search-field{width:100%;max-width:none}
