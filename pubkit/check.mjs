@@ -2,15 +2,39 @@
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {featured} from './featured.js';
-import {examples} from './examples.js';
-import {handbook} from './handbook.js';
+import {demos,handbook,projects,isNew} from './library.js';
+import {qaItems} from './qa-items.js';
+import {defs,defaults} from './tools.js';
 import {documentFor, source, standaloneFile} from './editor.js';
 import {Script} from 'node:vm';
 const dir = fileURLToPath(new URL('.',import.meta.url));
-const demos = [...featured,...examples];
-assert.equal(demos.length,18);
-assert.equal(handbook.length,36);
+assert.equal(demos.length,120);
+assert.equal(demos.filter(i=>!i.js).length,30);
+assert.equal(new Set(demos.map(i=>i.title)).size,demos.length);
+assert.equal(new Set(handbook.map(i=>i.title)).size,handbook.length);
+assert.equal(demos.filter(isNew).length,102);
+assert.equal(handbook.length,120);
+assert.equal(handbook.filter(isNew).length,84);
+assert.equal(qaItems.length,72);
+assert.equal(new Set(qaItems.map(q=>q.title)).size,72);
+assert.equal(new Set(qaItems.map(q=>q.group)).size,8);
+assert(qaItems.every(q=>q.how && q.group && q.title));
+assert.equal(new Set(defs.map(t=>t.id)).size,20);
+const icons = readFileSync(dir+'vendor/icons.css','utf8');
+for (const tool of defs) {
+  assert(icons.includes('.ph-'+tool.icon+':'),tool.icon);
+  const result=tool.calculate(defaults(tool));
+  assert(result.preview && Object.keys(result.css).length && result.metric,tool.id);
+  assert(!/NaN|undefined|Infinity/.test(JSON.stringify(result)),tool.id);
+}
+assert.equal(new Set(projects.map(p=>p.id)).size,12);
+for (const project of projects) {
+  assert(existsSync(dir+'media/'+project.image+'.webp'));
+  for(const [set,source] of [[project.examples,demos],[project.reading,handbook],[project.tools,defs]]) {
+    assert(set.length>=3 && new Set(set).size===set.length,project.id);
+    for(const id of set) assert(source.some(item=>item.id===id),project.id+'/'+id);
+  }
+}
 const ids = new Set();
 for(const item of [...demos, ...handbook]) {
   assert.match(item.id,/^[a-z0-9-]+$/);
@@ -28,7 +52,7 @@ for(const item of [...demos, ...handbook]) {
   assert(preview.includes('줄바꿈과 레이아웃'));
 }
 for(const [,file] of readFileSync(dir+'index.html','utf8').matchAll(/(?:src|href)="((?:vendor\/|[a-z]+\.)[^"]+)"/g))
-  assert(existsSync(dir+file),file);
+  assert(existsSync(dir+file.split('?')[0]),file);
 const realFetch = globalThis.fetch;
 const realReader = globalThis.FileReader;
 globalThis.FileReader = class {
@@ -53,4 +77,4 @@ try {
     for(const [,script] of file.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(script);
   }
 } finally {globalThis.fetch=realFetch;globalThis.FileReader=realReader;}
-console.log('Verified',demos.length,'examples and HTML exports,',handbook.length,'handbook entries');
+console.log('Verified',demos.length,'examples and HTML exports,',handbook.length,'handbook entries,',defs.length,'tools,',qaItems.length,'QA checks,',projects.length,'collections');

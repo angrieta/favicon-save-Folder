@@ -18,12 +18,25 @@ addEventListener('error', e => {
   if(e.message) parent.postMessage({type:'pubkit-error', message:e.message}, '*');
 });
 addEventListener('keydown', e => {
-  if(e.key === 'Escape' && !document.querySelector('dialog[open], [aria-expanded=true]')) parent.postMessage({type:'pubkit-close'}, '*');
-}, true);
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+  if (e.target.matches('input,textarea,select,[contenteditable]') || document.querySelector('dialog[open], [aria-expanded=true]')) return;
+  if (CSS.supports('selector(:popover-open)') && document.querySelector(':popover-open')) return;
+  parent.postMessage({type:'pubkit-close'}, '*');
+});
+document.addEventListener('click', e => {
+  const anchor = e.target.closest('a[href^="#"]');
+  if (!anchor || e.defaultPrevented) return;
+  e.preventDefault();
+  const destination = document.getElementById(anchor.getAttribute('href').slice(1));
+  if (destination) {
+    destination.focus({preventScroll:true});
+    destination.scrollIntoView();
+  }
+});
 </script>`;
 export function documentFor(item, code, options={}) {
   const {cover, standalone, zoom, long, missing, stopped} = options;
-  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: https://angrieta.github.io; style-src 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;
+  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob: https://angrieta.github.io; style-src 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;
   const css = [
     !standalone && previewStyle,
     code.css,
@@ -60,8 +73,8 @@ ${stress}
 
 export async function standaloneFile(item,code) {
   let file = documentFor(item, code, {standalone:true});
-  // Bundle only the four public photos shipped with this kit.
-  for (const name of ['alps','lamp','coast','studio']) {
+  // Only bundle the photos shipped with this kit.
+  for (const name of ['alps','lamp','coast','studio','audio','citrus','flower','fuji','glass','museum','portrait','room','tennis']) {
     const url = 'media/' + name + '.webp';
     if (!file.includes(url)) continue;
     const response = await fetch(url);

@@ -4,22 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pubkit — 퍼블리셔 작업실</title>
-  <meta name="description" content="반응형 컴포넌트를 직접 고치고 테스트하는 웹 퍼블리셔 작업실. HTML, CSS, JS 예제와 CSS 생성 도구, 실무 문제 해결 사전.">
+  <meta name="description" content="웹 퍼블리셔를 위한 실전 모음 12개, 코드 편집이 가능한 컴포넌트 120개, CSS 도구 20종, 실무 사전 120건과 납품 체크리스트.">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="vendor/icons.css">
   <link rel="stylesheet" href="vendor/codemirror.css">
-  <link rel="stylesheet" href="studio.css">
-  <link rel="stylesheet" href="tools.css">
+  <link rel="stylesheet" href="studio.css?v=2">
+  <link rel="stylesheet" href="tools.css?v=2">
+  <link rel="stylesheet" href="quality.css">
   <script>try {document.documentElement.dataset.theme=localStorage.getItem('pubkit.theme')||'light'} catch {}</script>
   <script defer src="vendor/codemirror.js"></script>
   <script defer src="vendor/xml.js"></script>
   <script defer src="vendor/css.js"></script>
   <script defer src="vendor/javascript.js"></script>
   <script defer src="vendor/htmlmixed.js"></script>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=2"></script>
 </head>
 <body>
   <a class="skip" href="#main">본문으로 이동</a>
@@ -28,8 +29,10 @@
       <a href="#gallery" class="brand" aria-label="Pubkit 처음으로"><img src="mark.svg" alt="" width="32" height="32">Pubkit</a>
       <nav aria-label="작업실">
         <a href="#gallery">컴포넌트</a>
+        <a href="#projects">실전 모음</a>
         <a href="#tools">CSS 도구</a>
         <a href="#guide">실무 사전</a>
+        <a href="#qa">납품 체크</a>
         <a href="#saved">보관함<span id="save-total"></span></a>
       </nav>
       <div class="utilities">
@@ -53,6 +56,8 @@
       <div class="controls">
         <div class="categories" role="group" aria-label="카테고리"></div>
         <div class="sorters">
+          <div class="sort"><select aria-label="사용 언어" id="language"></select><i class="ph ph-caret-down"></i></div>
+          <label class="fresh"><input type="checkbox" id="fresh">신규만</label>
           <div class="sort"><select aria-label="정렬" id="order"><option value="featured">추천순</option><option value="name">이름순</option><option value="recent">최근 본 순</option></select><i class="ph ph-caret-down"></i></div>
           <div class="layouts">
             <button class="icon" data-layout="grid" title="기본 그리드" aria-label="기본 그리드"><i class="ph ph-squares-four"></i></button>
@@ -62,7 +67,9 @@
       </div>
       <div id="results"></div>
     </section>
-    <div id="tools" hidden></div>
+    <section id="projects-pane" aria-label="실전 모음" hidden></section>
+    <div id="tools-pane" hidden></div>
+    <div id="quality-pane" hidden></div>
     <noscript>예제를 실행하려면 자바스크립트를 허용해 주세요.</noscript>
   </main>
   <footer class="shell foot"><span>Pubkit</span><a href="../?collection=feed" target="_blank" rel="noopener">새 디자인 레퍼런스 <i class="ph ph-arrow-up-right"></i></a><button id="top">맨 위로 <i class="ph ph-arrow-up"></i></button></footer>

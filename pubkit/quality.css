@@ -1,0 +1,124 @@
+.delivery {
+  --dl-side: clamp(202px, 21%, 260px);
+  --dl-offset: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  container-type: inline-size;
+}
+.delivery button, .delivery .dl-controls label, .delivery .dl-project, .delivery .dl-buttons,
+.delivery .dl-bar, .delivery .dl-edit, .delivery .dl-edit > div,
+.delivery .dl-progress > div, .delivery .dl-controls, .delivery h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.delivery button, .delivery select, .delivery .dl-edit input {
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 590;
+  justify-content: center;
+}
+.delivery select { cursor: pointer; text-overflow: ellipsis; min-width: 0; }
+.delivery button .ph { font-size: 17px }
+.delivery .dl-bar { justify-content: space-between; gap: 12px; flex-wrap: wrap }
+.delivery .dl-project, .delivery .dl-buttons { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.delivery .dl-project select { width: clamp(200px, 24cqi, 340px); font-weight: 700; font-size: 16px; }
+.delivery .dl-project [data-op="rename"], .delivery .dl-project [data-op="delete"] {
+  color: var(--muted); border-color: transparent; padding: 9px;
+}
+.delivery [data-op="add"], .delivery [data-op="reset"] { border-color: transparent; color: var(--muted) }
+.delivery [data-op="export"], .delivery .dl-submit {
+  background: var(--ink); color: var(--bg); border-color: transparent;
+}
+.delivery .dl-danger { background: #b63516; color:white }
+.delivery .dl-edit {
+  margin-top: 14px; padding: 16px; background: var(--surface);
+  border-radius: 9px; flex-wrap: wrap; font-weight: 600;
+}
+.delivery .dl-edit label { margin-right: 4px; flex: 0 1 auto }
+.delivery .dl-edit > div { margin-left: auto }
+.delivery .dl-edit input { flex: 1 1 200px; min-width: 0; max-width: 100% }
+.delivery .dl-warning { font-size: 13px; color: var(--ink); border-left: 3px solid var(--accent); padding: 3px 10px; }
+.delivery #dl-error { order: 4; width: 100% }
+.delivery .dl-storage { margin-top: 12px }
+.delivery .dl-progress { margin: 24px 0 32px }
+.delivery .dl-progress > div { gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 9px }
+.delivery .dl-progress strong { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums }
+.delivery .dl-progress span { font-size: 13px; color: var(--muted) }
+.delivery progress {
+  width: 100%; display: block; border: 0; color: var(--accent); background: var(--line);
+  height: 5px; border-radius: 4px; overflow: hidden; appearance: none;
+}
+.delivery progress::-webkit-progress-bar { background: var(--line) }
+.delivery progress::-webkit-progress-value { background: var(--accent); border-radius: 4px }
+.delivery progress::-moz-progress-bar { background: var(--accent); border-radius: 4px }
+.delivery .dl-body { display: grid; grid-template-columns: var(--dl-side) minmax(0,1fr); gap: clamp(24px, 4cqi, 56px) }
+.delivery .dl-nav { position: sticky; top: var(--dl-offset); display: grid; gap: 3px }
+.delivery .dl-nav button {
+  justify-content: flex-start; border: 0; color: var(--muted);
+  gap: 11px; min-height: 43px; padding: 9px 13px; font-size: 15px; font-weight: 560;
+}
+.delivery .dl-nav button[aria-pressed="true"] { color: var(--ink); background: var(--surface); font-weight: 720 }
+.delivery .dl-nav button[aria-pressed="true"] .ph { color: var(--accent) }
+.delivery small { font: 12px/1.4 var(--mono); color: var(--muted); margin-left: auto }
+.delivery .dl-filter { display: none; width: 100%; font-size: 16px; font-weight: 700 }
+.delivery .dl-controls {
+  position: sticky; top: 0; z-index: 1; padding: 6px 0 10px;
+  background: var(--bg); border-bottom: 1px solid var(--ink); justify-content: space-between;
+}
+.delivery .dl-controls label { font-weight: 570; cursor: pointer; min-height: 36px }
+.delivery [data-op="next"] { font-size: 13px; min-height: 32px; padding: 6px 10px; gap: 6px }
+.delivery input[type="checkbox"] {
+  margin: 0; width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0;
+  cursor: pointer; scroll-margin-block: 90px;
+}
+.delivery section { margin: 0 0 18px }
+.delivery h2 { gap: 12px; padding: 25px 0 12px; border-bottom: 1px solid var(--line); font-size: 19px; letter-spacing: -.035em }
+.delivery h2 span { font: 14px/1 var(--mono); color: var(--accent); letter-spacing: 0 }
+.delivery .dl-item {
+  display: flex; align-items: flex-start; gap: 14px; padding: 17px 6px;
+  border-bottom: 1px solid var(--line); cursor: pointer; scroll-margin-block: 68px;
+}
+.delivery .dl-item input { margin-top: 3px }
+.delivery .dl-item strong { display: block; font-size: 16px; font-weight: 670; margin-bottom: 4px }
+.delivery .dl-item > span > span { display: block; color: var(--muted); font-size: 14px; line-height: 1.65 }
+.delivery .dl-item input:checked + span strong { text-decoration: line-through; color: var(--muted) }
+.delivery .dl-item:focus-within { background: var(--surface) }
+.delivery .dl-complete { margin-top: 22px; padding: 18px; border-radius: 8px; background: var(--surface); font-weight: 570 }
+@media (hover: hover) {
+  .delivery button:not(:disabled):not([data-op="export"]):not(.dl-submit):hover, .delivery .dl-item:hover {
+    color: var(--ink); background: var(--surface);
+  }
+  .delivery [data-op="export"]:hover, .delivery .dl-submit:hover { opacity: .86 }
+}
+@media (max-height: 490px) {
+  .delivery .dl-nav { position: static }
+}
+@container (max-width: 760px) {
+  .delivery .dl-body { display: block }
+  .delivery .dl-nav { display: none }
+  .delivery .dl-filter { display: block; margin-bottom: 10px }
+  .delivery .dl-project, .delivery .dl-buttons { width: 100%; gap: 4px }
+  .delivery .dl-project select { flex: 1; width: auto }
+  .delivery .dl-edit input { font-size: 16px }
+  .delivery .dl-progress { margin: 18px 0 24px }
+  .delivery .dl-item { padding: 15px 2px; gap: 11px }
+  .delivery .dl-controls { padding: 6px 0 }
+  .delivery .dl-controls label, .delivery button { min-height: 42px }
+  .delivery .dl-buttons button { flex: 1 0 auto; padding-inline: 7px; font-size: 13px; gap: 5px }
+}
+@container (max-width: 460px) {
+  .delivery .dl-project { display: grid; grid-template-columns: minmax(0,1fr) 38px 38px }
+  .delivery .dl-project [data-op="add"] { grid-column: 1 / -1; border-color: var(--line); color: var(--ink) }
+  .delivery .dl-buttons { display: grid; grid-template-columns: auto auto 1fr }
+  .delivery .dl-buttons button { font-size: 12px; padding-inline: 4px }
+  .delivery .dl-buttons button .ph { font-size: 15px }
+  .delivery [data-op="reset"] .ph { display: none }
+  .delivery .dl-progress strong { font-size: 14px }
+  .delivery .dl-progress span { font-size: 12px }
+  .delivery .dl-edit label { width: 100% }
+}

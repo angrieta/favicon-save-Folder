@@ -1,8 +1,8 @@
-import { featured } from './featured.js';
-import { examples } from './examples.js';
-import { handbook } from './handbook.js';
-import { mountTools } from './tools.js';
-import { source, documentFor, attachEditor } from './editor.js';
+import {demos,handbook,projects,isNew} from './library.js';
+import {mountTools,defs} from './tools.js?v=2';
+import {mountQA} from './quality.js';
+import {qaItems} from './qa-items.js';
+import {source,documentFor,attachEditor} from './editor.js?v=2';
 
 const $ = selector => document.querySelector(selector);
 const element = (tag, cls, text) => {
@@ -22,14 +22,14 @@ const store = {
     catch { toast('이 브라우저에서는 변경 사항을 저장할 수 없습니다.'); }
   }
 };
-const demos = [...featured.slice(0,6), ...examples.slice(0,2), featured[7],
-  ...examples.slice(2,6), featured[6], ...examples.slice(6)];
 const entries = [...demos, ...handbook];
 const saved = new Set(store.get('saved', []));
 let recent = store.get('recent', []), layout = store.get('layout','grid');
-const pages = {gallery:'컴포넌트',tools:'CSS 도구',guide:'실무 사전',saved:'보관함'};
+const pages = {gallery:'컴포넌트',projects:'실전 모음',tools:'CSS 도구',guide:'실무 사전',qa:'납품 체크',saved:'보관함'};
 const search = $('#search'), content = $('#results');
-let page, activeCategory, previousFocus, timer;
+let page, activeCategory, previousFocus, timer, currentProject, showTool;
+const projectPane = $('#projects-pane');
+const sectionPath = () => '#' + page + (currentProject ? '/' + currentProject.id : '');
 const status = $('#toast');
 function toast(message) {
   clearTimeout(timer);
@@ -100,14 +100,18 @@ const fits = new ResizeObserver(changes => {
 });
 const previews = new IntersectionObserver(changes => {
   for (const {target,isIntersecting} of changes) {
-    if (!isIntersecting) continue;
-    previews.unobserve(target);
+    if (!isIntersecting || !target.isConnected) {
+      fits.unobserve(target);
+      target.querySelector('iframe')?.remove();
+      continue;
+    }
+    if (target.querySelector('iframe')) continue;
     const frame = element('iframe');
     frame.title = '예제 썸네일';
     frame.setAttribute('sandbox','allow-scripts');
     frame.setAttribute('tabindex','-1');
     frame.inert = true;
-    frame.srcdoc = target.data;
+    frame.srcdoc = documentFor(target.demo,source(target.demo),{cover:true});
     target.append(frame);
     fits.observe(target);
   }
@@ -115,11 +119,11 @@ const previews = new IntersectionObserver(changes => {
 function tile(item) {
   const card = element('article','tile');
   const link = element('a','opener');
-  link.href = '#' + page + '/' + item.id;
+  link.href = sectionPath() + '/' + item.id;
   link.setAttribute('aria-label',item.title + ' 편집기 열기');
   const cover = element('div','cover');
   cover.setAttribute('aria-hidden','true');
-  cover.data = documentFor(item,source(item),{cover:true});
+  cover.demo = item;
   const overlay = element('span','open-label','코드 보기');
   overlay.insertAdjacentHTML('beforeend',icon('arrow-up-right'));
   cover.append(overlay);
@@ -151,19 +155,37 @@ function article(item) {
   return section;
 }
 const fold = value => value.toLowerCase().replace(/[\s\-_·.]+/g,'');
+const indices = new Map(entries.map(item=>[item,fold([
+  item.title,item.category,...item.tags,item.cause,item.fix,item.tip,
+  item.lang || (item.js?'HTML CSS JavaScript JS':'HTML CSS'),item.code
+].join(' '))]));
+function categoryOf(item) {
+  return page==='saved' ? (item.lang?'실무 사전':'컴포넌트') : item.category;
+}
 function render() {
-  if (page === 'tools') return;
+  if ($('#browser').hidden) return;
   previews.disconnect(); fits.disconnect();
   const all = page === 'gallery' ? demos : page === 'guide' ? handbook :
     [...saved].reverse().map(id => entries.find(item => item.id === id)).filter(Boolean);
   const query = search.value.trim().toLowerCase().split(/\s+/).map(fold).filter(Boolean);
-  const result = all.filter(item => {
-    if (page==='saved') {
-      if (activeCategory==='컴포넌트' && item.lang || activeCategory==='실무 사전' && !item.lang) return false;
-    } else if (activeCategory !== '전체' && activeCategory !== item.category) return false;
-    const index = fold([item.title,item.category,...item.tags,item.cause,item.fix,item.tip,item.lang || (item.js?'HTML CSS JavaScript JS':'HTML CSS')].join(' '));
-    return query.every(term => index.includes(term));
+  const language = $('#language').value;
+  const fresh = $('#fresh').checked;
+  const matches = all.filter(item => {
+    if (fresh && !isNew(item)) return false;
+    const kind = item.lang || (item.js?'script':'static');
+    if (language && kind !== language) return false;
+    return query.every(term => indices.get(item).includes(term));
   });
+  const counts = new Map([['전체',matches.length]]);
+  for (const item of matches) {
+    const name = categoryOf(item);
+    counts.set(name,(counts.get(name)||0)+1);
+  }
+  for (const button of $('.categories').children) {
+    const name = button.dataset.category;
+    button.querySelector('span').textContent = counts.get(name) || 0;
+  }
+  const result = matches.filter(i=>activeCategory==='전체' || categoryOf(i)===activeCategory);
   const sort = $('#order').value;
   const rank = id => recent.includes(id) ? recent.indexOf(id) : 1000;
   if (sort === 'name') result.sort((a,b) => a.title.localeCompare(b.title,'ko'));
@@ -191,7 +213,7 @@ function render() {
     const clear = element('button','primary',noSaves?'컴포넌트 둘러보기':'검색 초기화');
     clear.onclick = () => {
       if (noSaves) location.hash = 'gallery';
-      else { search.value=''; $('.categories button').click(); search.focus(); }
+      else { clearFilters(); $('.categories button').click(); search.focus(); }
     };
     empty.append(clear); content.append(empty);
   }
@@ -207,41 +229,40 @@ function showLayout(next) {
 for(const button of document.querySelectorAll('button[data-layout]'))
   button.onclick = () => {showLayout(button.dataset.layout);store.set('layout',layout);};
 showLayout(layout);
-search.oninput = render;
-$('#order').onchange = render;
+search.oninput = e => { if (!e.isComposing) render(); };
+search.oncompositionend = render;
+$('#order').onchange = $('#language').onchange = $('#fresh').onchange = render;
 $('#top').onclick = () => window.scrollTo(0,0);
-function showPage(next) {
-  page = next;
-  const tools = page==='tools';
-  document.title = pages[page] + ' — Pubkit';
-  $('h1').textContent = pages[page];
-  document.querySelectorAll('.mast nav a').forEach(link => {
-    if (link.hash === '#' + page) link.setAttribute('aria-current','page');
-    else link.removeAttribute('aria-current');
-  });
-  $('.search').hidden = $('#browser').hidden = $('#total').hidden = tools;
-  $('#tools').hidden = !tools;
-  window.scrollTo(0,0);
-  if (tools) {
-    if (!$('#tools').childElementCount) mountTools($('#tools'), {copy,toast});
-    return;
-  }
+function clearFilters() {
   search.value = '';
-  search.placeholder = page==='guide'?'증상으로 검색해 보세요. 예) 말줄임':'이름, 기능, 키워드로 검색';
+  $('#language').value = '';
+  $('#fresh').checked = false;
+}
+function setupBrowser() {
+  const all = page==='gallery'?demos:page==='guide'?handbook:entries.filter(i=>saved.has(i.id));
+  const categories = [...new Set(all.map(categoryOf))];
+  const options = [['','언어 전체']];
+  if (page!=='guide') options.push(['static','HTML + CSS만'],['script','JS 포함']);
+  if (page!=='gallery') options.push(...['CSS','HTML','JS'].map(s=>[s,page==='saved'?'사전 · '+s:s]));
+  $('#language').replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+  clearFilters();
+  search.placeholder = page==='guide'?'증상, 속성, 코드로 검색':'이름, 기능, 키워드로 검색';
   search.setAttribute('aria-label',pages[page] + ' 검색');
   $('#order').value='featured';
   $('#order option').textContent=page==='saved'?'저장순':'추천순';
-  const categories = page==='guide' ? [...new Set(handbook.map(i=>i.category))] :
-    page==='saved'?['컴포넌트','실무 사전']:['내비게이션','레이아웃','콘텐츠','입력·폼','피드백','모션'];
   activeCategory = '전체';
   const filter = $('.categories');
   filter.replaceChildren();
   for (const name of ['전체',...categories]) {
     const button = element('button','category',name);
+    button.dataset.category = name;
+    button.append(element('span'));
     button.setAttribute('aria-pressed',name===activeCategory);
     button.onclick = () => {
       activeCategory=name;
       for(const b of filter.children) b.setAttribute('aria-pressed',b===button);
+      if (filter.scrollWidth > filter.clientWidth)
+        filter.scrollLeft += button.getBoundingClientRect().left - filter.getBoundingClientRect().left - 24;
       render();
     };
     filter.append(button);
@@ -249,29 +270,120 @@ function showPage(next) {
   filter.scrollLeft=0;
   render();
 }
+function showProjects(project) {
+  const makeLink = (to,cls,label) => {
+    const a = element('a',cls,label);
+    a.href = '#' + to;
+    return a;
+  };
+  if (!project) {
+    const grid = element('div','tiles bundles');
+    for (const p of projects) {
+      const card = makeLink('projects/'+p.id,'bundle');
+      const photo = element('img');
+      photo.src = 'media/'+p.image+'.webp';
+      photo.alt = '';
+      photo.loading = 'lazy';
+      const title = element('h2','',p.title);
+      title.insertAdjacentHTML('beforeend',icon('arrow-up-right'));
+      card.append(photo,title,element('p','',p.brief),element('span','amount',
+        `예제 ${p.examples.length}  ·  사전 ${p.reading.length}  ·  도구 ${p.tools.length}`));
+      grid.append(card);
+    }
+    projectPane.append(grid);
+    return;
+  }
+  const back = makeLink('projects','back-link','실전 모음 전체');
+  back.insertAdjacentHTML('afterbegin',icon('arrow-left'));
+  $('.page-heading').before(back);
+  const grid = element('div','tiles');
+  grid.append(...project.examples.map(id=>tile(demos.find(d=>d.id===id))));
+  const list = element('div','issues');
+  list.append(...project.reading.map(id=>article(handbook.find(d=>d.id===id))));
+  const actions = element('div','project-tools');
+  for (const id of project.tools) {
+    const {label} = defs.find(t=>t.id===id);
+    const link = makeLink('tools/'+id,'',label);
+    link.insertAdjacentHTML('beforeend',icon('arrow-up-right'));
+    actions.append(link);
+  }
+  projectPane.append(element('p','brief',project.brief),actions,grid,element('h2','subhead','함께 볼 실무 사전'),list,
+    makeLink('qa','check-link','납품 체크리스트 열기'));
+  updateSaved();
+}
+function pageTitle() {
+  document.title = (currentProject?.title || pages[page]) + ' — Pubkit';
+}
+function showPage(next,project,toolId) {
+  page = next;
+  currentProject = project;
+  previousFocus = null;
+  pageTitle();
+  previews.disconnect();
+  fits.disconnect();
+  content.replaceChildren();
+  projectPane.replaceChildren();
+  $('.back-link')?.remove();
+  $('h1').textContent = currentProject?.title || pages[page];
+  document.querySelectorAll('.mast nav a').forEach(link => {
+    if (link.hash === '#' + page) {
+      link.setAttribute('aria-current','page');
+      const nav = link.parentElement;
+      if (nav.scrollWidth>nav.clientWidth) nav.scrollLeft += link.getBoundingClientRect().left - nav.getBoundingClientRect().left - 40;
+    } else link.removeAttribute('aria-current');
+  });
+  const browse = ['gallery','guide','saved'].includes(page);
+  $('.search').hidden = $('#browser').hidden = !browse;
+  $('#total').hidden = Boolean(project);
+  $('#tools-pane').hidden = page!=='tools';
+  $('#quality-pane').hidden = page!=='qa';
+  projectPane.hidden = page!=='projects';
+  if (browse) setupBrowser();
+  else if (page==='tools') {
+    $('#total').textContent = defs.length;
+    if (!showTool) showTool = mountTools($('#tools-pane'), {copy,toast});
+    else showTool(toolId);
+  } else if (page==='qa') {
+    $('#total').textContent = qaItems.length;
+    if (!$('#quality-pane').childElementCount) mountQA($('#quality-pane'), {copy,toast});
+  } else {
+    $('#total').textContent = projects.length;
+    showProjects(project);
+  }
+  window.scrollTo(0,0);
+}
+let editingHash;
 const editor = attachEditor($('#lab'), {toast,copy,store,bookmark,updateSaved,icon,close(){
-  history.replaceState(null,'','#'+page);
+  if (location.hash===editingHash) history.replaceState(null,'',sectionPath());
   previousFocus?.focus({preventScroll:true});
-  document.title = pages[page] + ' — Pubkit';
+  pageTitle();
 }});
 function route() {
-  const [section,id] = location.hash.slice(1).split('/');
+  const [section,id,child] = location.hash.slice(1).split('/');
   const next = Object.hasOwn(pages,section)?section:'gallery';
-  if (page !== next) showPage(next);
-  const item = demos.find(d => d.id===id);
-  if (item && ['gallery','saved'].includes(page)) {
-    visit(id);
+  const project = next==='projects'?projects.find(p=>p.id===id):undefined;
+  if (page!==next || currentProject!==project) showPage(next,project,id);
+  else if (page==='tools') showTool(id);
+  const demoId = project?child:id;
+  const item = demos.find(d=>d.id===demoId);
+  if (item && (['gallery','saved'].includes(page) || project?.examples.includes(demoId))) {
+    visit(demoId);
+    editingHash = location.hash;
     editor.open(item);
     document.title = item.title + ' — Pubkit';
   } else if ($('#lab').open) editor.hide();
 }
 window.addEventListener('hashchange',route);
+$('.skip').onclick = event => {
+  event.preventDefault();
+  $('#main').focus();
+};
 document.addEventListener('click',e => {
   if (e.target.closest('a[href="#gallery"]') && page==='gallery' && !$('#lab').open)
     showPage('gallery');
 });
 document.addEventListener('keydown',event=>{
-  if ($('#lab').open || page==='tools' || event.target.matches('input,select,textarea,[contenteditable]')) return;
+  if ($('#lab').open || $('#browser').hidden || event.target.matches('input,select,textarea,[contenteditable]')) return;
   if (event.key==='/' && !event.ctrlKey && !event.metaKey) { event.preventDefault(); search.focus(); }
 });
 updateSaved();

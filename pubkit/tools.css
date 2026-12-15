@@ -22,7 +22,22 @@ html[data-theme=dark] .pkt-workbench {--pkt-valid:#81d4b2;--pkt-warning:#ff9880}
 .pkt-workbench .ph{font-size:18px;flex:none}
 .pkt-workbench [hidden]{display:none}
 .pkt-navigation{display:grid;gap:3px;align-content:start}
+.pkt-navigation details{border-bottom:1px solid var(--line);padding-bottom:4px}
+.pkt-navigation summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  list-style:none;
+  font-weight:670;
+  font-size:14px;
+  padding:12px 10px 12px 6px;
+  cursor:pointer;
+}
+.pkt-navigation summary::-webkit-details-marker{display:none}
+.pkt-navigation summary .ph{font-size:14px;color:var(--muted)}
+.pkt-navigation details[open] summary .ph{transform:rotate(180deg)}
 .pkt-navigation button {
+  width:100%;
   border-radius:6px;
   display:flex;
   gap:12px;
@@ -254,9 +269,130 @@ html[data-theme=dark] .pkt-workbench {--pkt-valid:#81d4b2;--pkt-warning:#ff9880}
   padding:3px 10px;
   border-radius:4px;
 }
+
+/* Image, text and motion tools */
+.pkt-stage:is([data-kind=filter],[data-kind=text-shadow],[data-kind=pattern],[data-kind=color]){
+  padding:0;background:none;
+}
+.pkt-stage[data-kind=filter]{overflow:hidden}
+.pkt-stage[data-kind=filter] img {
+  display:block;
+  width:100%;
+  height:clamp(250px,32vw,360px);
+  object-fit:cover;
+}
+.pkt-stage[data-kind=clip] img{
+  height:245px;
+  width:300px;
+  object-fit:cover;
+}
+.pkt-letter{
+  display:grid;
+  place-items:center;
+  width:100%;
+  margin:0;
+  padding:24px;
+  font-weight:820;
+  letter-spacing:-.055em;
+  line-height:1.1;
+  white-space:pre-line;
+  overflow-wrap:anywhere;
+  text-align:center;
+}
+.pkt-square{
+  width:min(70%, 160px);
+  aspect-ratio:1;
+  display:grid;
+  place-content:center;
+  background:#26524a;
+  color:#fff;
+}
+.pkt-square .ph{font-size:58px}
+.pkt-origin{
+  position:relative;
+  width:124px;
+  aspect-ratio:1;
+  outline:1px dashed var(--muted);
+}
+.pkt-origin .pkt-square{width:100%;border-radius:8px}
+.pkt-track {
+  margin:auto;
+  background:var(--bg);
+  position:relative;
+  padding:7px;
+  width:min(90%,370px);
+  border:1px solid var(--line);
+  border-radius:999px;
+}
+.pkt-track span{
+  display:grid;
+  place-items:center;
+  background:var(--ink);
+  color:var(--bg);
+  aspect-ratio:1;
+  font:400 27px/1 var(--mono);
+  border-radius:50%;
+}
+.pkt-track[aria-pressed=true] span{transform:translateX(300%)}
+.pkt-track b{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  white-space:nowrap;font-weight:600;font-size:14px;line-height:1.2;
+}
+@media(prefers-reduced-motion:reduce){
+  .pkt-track span{transition:none!important}
+}
+.pkt-space{
+  display:grid;
+  grid-template-columns:minmax(80px,1fr);
+  background:repeating-linear-gradient(45deg,#fbbf8c 0 4px,#ffcfab 4px 8px);
+  width:min(92%,385px);
+}
+.pkt-space span{
+  background:#26524a;
+  color:#f8f8ed;
+  text-align:center;
+  padding:16px;
+  font:14px/1 var(--mono);
+}
+.pkt-space span+span{background:#437166}
+.pkt-stage .pkt-excerpt{
+  margin:auto;
+  background:var(--bg);
+  box-shadow:0 0 0 14px var(--bg),0 0 0 15px var(--line);
+  word-break:normal;
+  font-weight:510;
+}
+.pkt-photo{
+  background:var(--bg);
+  outline:1px solid var(--line);
+  max-width:95%;
+}
+.pkt-photo img{display:block}
+.pkt-swatch{width:100%;margin:0;display:flex;flex-direction:column}
+.pkt-swatch>div{
+  display:grid;
+  flex:auto;
+  min-height:110px;
+  background:conic-gradient(#ddd 25%, #fff 0 50%, #ddd 0 75%, #fff 0) 0 0 /18px 18px;
+}
+.pkt-swatch>div::before{content:"";background:var(--tone)}
+.pkt-swatch button{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  text-align:left;
+  padding:13px 18px;
+  gap:16px;
+  border-top:1px solid var(--line);
+  font:14px/1.45 var(--mono);
+  word-break:break-word;
+}
+.pkt-swatch button:focus-visible{outline-offset:-4px}
+.pkt-swatch button:hover{background:var(--surface)}
+.pkt-swatch button .ph{color:var(--muted);font-size:16px}
 @media(max-width:1050px){
   .pkt-workbench{grid-template-columns:minmax(0,1fr);gap:18px}
-  .pkt-navigation button{display:none}
+  .pkt-navigation details{display:none}
   .pkt-navigation select{display:block}
 }
 @media(max-width:760px){

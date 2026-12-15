@@ -53,7 +53,34 @@ function blocks(values, style, flex = false) {
   const items = Array.from({ length: values.count }, (_, i) => '<span>' + String(i + 1).padStart(2, '0') + '</span>');
   return '<div class="pkt-blocks ' + (flex ? 'pkt-flex' : '') + '" style="' + applyStyle(style) + '">' + items.join('') + '</div>';
 }
-const defs = [
+const imageNames = { coast: '해안', alps: '눈 덮인 산', studio: '스튜디오', lamp: '조명' };
+const photoField = list('photo', '미리보기 사진', imageNames, { wide: true });
+const photo = (s, css) => '<img src="media/' + s.photo + '.webp" alt="' + imageNames[s.photo] +
+  '" style="' + applyStyle(css) + '">';
+const preset = (label, values) => ({ label, apply: s => ({ ...s, ...values }) });
+const tile = css => '<div class="pkt-square" style="' + applyStyle(css) + '">' + icon('flower') + '</div>';
+const channel = n => round(n, 5);
+function hsl(hex) {
+  const [r, g, b] = rgb(hex).map(n => n / 255);
+  const high = Math.max(r, g, b), low = Math.min(r, g, b);
+  const delta = high - low, light = (high + low) / 2;
+  if (!delta) return '0 0% ' + channel(light * 100) + '%';
+  const sat = delta / (1 - Math.abs(2 * light - 1));
+  const sector = high === r ? (g - b) / delta : high === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return channel((sector * 60 + 360) % 360) + ' ' + channel(sat * 100) + '% ' + channel(light * 100) + '%';
+}
+function fluidValue({ from, to, low, high, root, view }) {
+  const slope = (high - low) / (to - from);
+  const offset = low - slope * from;
+  const middle = round(offset / root, 7) + 'rem + ' + round(slope * 100, 7) + 'vw';
+  const clamp = 'clamp(' + round(low / root, 7) + 'rem, ' + middle + ', ' + round(high / root, 7) + 'rem)';
+  const actual = Math.min(high, Math.max(low, slope * view + offset));
+  return { clamp, actual, metric: view + 'px → ' + round(actual, 2) + 'px' };
+}
+const screenWidth = slider('view', '미리볼 화면 너비', 900, 1, 20000, 'px', {
+  bounds: s => ({ min: Math.max(1, Math.floor(s.from * .7)), max: Math.ceil(s.to * 1.2) })
+});
+export const defs = [
   {
     id: 'type', label: 'Figma 타이포그래피', icon: 'text-t',
     intro: '시안의 행간은 배수로, 자간은 글자 크기에 맞춰 em으로 바꿉니다.',
@@ -84,22 +111,15 @@ const defs = [
     fields: [
       number('from', '최소 화면 너비', 360, 1, 10000), number('to', '최대 화면 너비', 1440, 2, 20000),
       number('low', '최소 글자 크기', 24, 1, 400), number('high', '최대 글자 크기', 64, 1, 400),
-      rootSize, sample('이달의 전시'),
-      slider('view', '미리볼 화면 너비', 900, 1, 20000, 'px', {
-        bounds: s => ({ min: Math.max(1, Math.floor(s.from * .7)), max: Math.ceil(s.to * 1.2) })
-      })
+      rootSize, sample('이달의 전시'), screenWidth
     ],
     validate(s) {
       if (s.to <= s.from) return ['to', '최대 화면 너비를 최소 너비보다 크게 입력하세요.'];
       if (s.high < s.low) return ['high', '최대 글자 크기를 최소 크기 이상으로 입력하세요.'];
     },
     calculate(s) {
-      const slope = (s.high - s.low) / (s.to - s.from);
-      const offset = s.low - slope * s.from;
-      const body = round(offset / s.root, 7) + 'rem + ' + round(slope * 100, 7) + 'vw';
-      const clamp = 'clamp(' + round(s.low / s.root, 7) + 'rem, ' + body + ', ' + round(s.high / s.root, 7) + 'rem)';
-      const actual = Math.min(s.high, Math.max(s.low, slope * s.view + offset));
-      return { selector: '.title', css: { 'font-size': clamp }, metric: s.view + 'px → ' + round(actual, 2) + 'px',
+      const { clamp, actual, metric } = fluidValue(s);
+      return { selector: '.title', css: { 'font-size': clamp }, metric,
         preview: '<p class="pkt-type" style="font-weight:750;font-size:' + px(actual) + '">' + escapeHTML(s.sample) + '</p>' };
     }
   },
@@ -230,10 +250,243 @@ const defs = [
       return { selector: '.frame', css, metric, preview: '<div class="pkt-ratio" style="width:' + size + ';aspect-ratio:' + css['aspect-ratio'] +
         '"><b>' + w + '∶' + h + '</b></div>' };
     }
+  },
+  {
+    id: 'filter', label: '이미지 필터', icon: 'sliders-horizontal',
+    intro: '명도, 대비와 채도를 조절합니다. 사진을 바꿔 같은 값이 다른 색에서 어떻게 보이는지 확인하세요.',
+    fields: [
+      photoField, slider('bright', '밝기', 104, 0, 250, '%'), slider('contrast', '대비', 108, 0, 250, '%'),
+      slider('saturate', '채도', 120, 0, 300, '%'), slider('gray', '흑백', 0, 0, 100, '%'),
+      slider('sepia', '세피아', 0, 0, 100, '%'), slider('blur', '흐림', 0, 0, 20)
+    ],
+    actions: [
+      preset('원본', { bright:100, contrast:100, saturate:100, gray:0, sepia:0, blur:0 }),
+      preset('흑백 필름', { bright:96, contrast:128, saturate:100, gray:100, sepia:6, blur:0 }),
+      preset('따뜻한 오후', { bright:109, contrast:94, saturate:125, gray:0, sepia:32, blur:0 })
+    ],
+    calculate(s) {
+      const parts = [
+        ['brightness', s.bright, 100], ['contrast', s.contrast, 100], ['saturate', s.saturate, 100],
+        ['grayscale', s.gray, 0], ['sepia', s.sepia, 0], ['blur', s.blur, 0]
+      ].filter(([,v,initial]) => v !== initial);
+      const filter = parts.map(([key, v]) => key + '(' + v + (key === 'blur' ? 'px' : '%') + ')').join(' ');
+      const css = { filter: filter || 'none' };
+      return { selector: '.photo', css, metric: parts.length ? '효과 ' + parts.length + '개' : '원본', preview: photo(s, css) };
+    }
+  },
+  {
+    id: 'text-shadow', label: '글자 그림자', icon: 'text-aa',
+    intro: '글자와 바탕색을 정하고, 그림자의 방향과 강도를 조절하세요.',
+    fields: [
+      sample('Type Play'), color('text', '글자색', '#FFE3A8'), color('bg', '바탕색', '#A92E33'),
+      color('shadow', '그림자색', '#581A31'), number('size', '글자 크기', 62, 4, 250),
+      slider('x', '가로 이동', 4, -60, 60), slider('y', '세로 이동', 5, -60, 60),
+      slider('blur', '흐림', 0, 0, 70), slider('opacity', '불투명도', 92, 0, 100, '%')
+    ],
+    actions: [
+      preset('부드럽게', { x:0, y:7, blur:14, opacity:55 }),
+      preset('인쇄 효과', { x:3, y:4, blur:0, opacity:94 }),
+      preset('네온', { x:0, y:0, blur:20, opacity:100, bg:'#192733', text:'#FAFFE6', shadow:'#C3FF3C' })
+    ],
+    calculate(s) {
+      const shade = 'rgb(' + rgb(s.shadow).join(' ') + ' / ' + s.opacity + '%)';
+      const css = { 'font-size': px(s.size), color: s.text, 'background-color': s.bg,
+        'text-shadow': [s.x,s.y,s.blur].map(px).join(' ') + ' ' + shade };
+      return { selector: '.title', css, metric: px(s.blur) + ' 흐림',
+        preview: '<div class="pkt-letter" style="' + applyStyle(css) + '"><span>' + escapeHTML(s.sample) + '</span></div>' };
+    }
+  },
+  {
+    id: 'radius', label: '모서리 반경', icon: 'corners-in',
+    intro: '왼쪽 위부터 시계 방향으로 각 모서리를 조절하세요. 같은 값은 CSS 단축 속성으로 묶습니다.',
+    fields: [
+      list('unit', '반경 단위', options(['px','%'])), color('tone', '표면 색상', '#DE7045'),
+      ...['왼쪽 위', '오른쪽 위', '오른쪽 아래', '왼쪽 아래'].map((label, i) =>
+        slider('r' + i, label, [56,18,56,18][i], 0, 150, ''))
+    ],
+    actions: [
+      preset('둥근 사각형', { unit:'px', r0:20, r1:20, r2:20, r3:20 }),
+      preset('원', { unit:'%', r0:50, r1:50, r2:50, r3:50 }),
+      preset('나뭇잎', { unit:'%', r0:72, r1:0, r2:72, r3:0 })
+    ],
+    calculate(s) {
+      const radii = [s.r0,s.r1,s.r2,s.r3];
+      if (s.r1 === s.r3) {
+        radii.pop();
+        if (s.r0 === s.r2) {
+          radii.pop();
+          if (s.r0 === s.r1) radii.pop();
+        }
+      }
+      const radius = radii.map(v => v + s.unit).join(' ');
+      const css = { 'border-radius': radius, 'background-color': s.tone };
+      return { selector: '.surface', css, metric: radius, preview: tile(css) };
+    }
+  },
+  {
+    id: 'clip', label: '도형 마스크', icon: 'polygon',
+    intro: '사진에서 보여 줄 영역을 정합니다. 요소의 크기가 달라져도 같은 비율로 잘립니다.',
+    fields: [
+      photoField,
+      list('shape', '모양', { arch:'아치', circle:'원', diagonal:'사선', hex:'육각형', diamond:'마름모' }, { wide:true }),
+      slider('x', '중심 가로 위치', 50, 0, 100, '%', { when:s=>s.shape==='circle' }),
+      slider('y', '중심 세로 위치', 50, 0, 100, '%', { when:s=>s.shape==='circle' }),
+      slider('radius', '반지름', 41, 5, 90, '%', { when:s=>s.shape==='circle' }),
+      slider('curve', '아치 높이', 70, 0, 100, '%', { when:s=>s.shape==='arch' }),
+      slider('inset', '잘라 낼 비율', 19, 0, 49, '%', { when:s=>['diagonal','hex'].includes(s.shape) })
+    ],
+    calculate(s) {
+      const from = s.inset + '%', to = 100 - s.inset + '%';
+      const shapes = {
+        arch: 'inset(0 round 50% 50% 0 0 / ' + s.curve + '% ' + s.curve + '% 0 0)',
+        circle: 'circle(' + s.radius + '% at ' + s.x + '% ' + s.y + '%)',
+        diagonal: 'polygon(0 ' + from + ', 100% 0, 100% ' + to + ', 0 100%)',
+        hex: 'polygon(' + from + ' 0, ' + to + ' 0, 100% 50%, ' + to + ' 100%, ' + from + ' 100%, 0 50%)',
+        diamond: 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)'
+      };
+      const css = { 'clip-path': shapes[s.shape] };
+      return { selector: '.mask', css, metric: s.shape, preview: photo(s, css) };
+    }
+  },
+  {
+    id: 'transition', label: '전환 효과', icon: 'wave-sine',
+    intro: '미리보기의 트랙을 눌러 이동 속도와 가속 곡선을 비교합니다.',
+    fields: [
+      list('ease', '속도 곡선', { 'ease-in-out':'ease-in-out', ease:'ease', linear:'linear',
+        'ease-in':'ease-in', 'ease-out':'ease-out', custom:'cubic-bezier 직접 입력' }, { wide:true }),
+      slider('duration', '진행 시간', 600, 0, 4000, 'ms'), slider('delay', '대기 시간', 0, 0, 2000, 'ms'),
+      ...['x1','y1','x2','y2'].map((key, i) => number(key, key.toUpperCase(), [.22,.82,.3,1][i],
+        i % 2 ? -3 : 0, i % 2 ? 3 : 1, '', { when:s=>s.ease==='custom' }))
+    ],
+    actions: [
+      preset('부드러운 감속', { ease:'custom', x1:.2, y1:.8, x2:.2, y2:1 }),
+      preset('바운스', { ease:'custom', x1:.34, y1:1.56, x2:.64, y2:1 })
+    ],
+    hint: '복사한 코드에서는 .track에 is-active 클래스를 붙이면 이동합니다. 기기의 모션 감소 설정을 따릅니다.',
+    calculate(s) {
+      const ease = s.ease === 'custom' ? 'cubic-bezier(' + [s.x1,s.y1,s.x2,s.y2].join(', ') + ')' : s.ease;
+      const css = { width:'25%', transition:'transform ' + s.duration + 'ms ' + ease + ' ' + s.delay + 'ms' };
+      const after = '.track.is-active .item { transform: translateX(300%); }\n@media (prefers-reduced-motion: reduce) {\n  .item { transition: none; }\n}';
+      return { selector: '.item', css, after, metric: (s.duration + s.delay) + 'ms',
+        preview: '<button class="pkt-track" data-play aria-pressed="false" type="button">' +
+          '<span style="' + applyStyle(css) + '">→</span><b>눌러서 이동</b></button>' };
+    }
+  },
+  {
+    id: 'spacing', label: '반응형 여백', icon: 'arrows-out-cardinal',
+    intro: '화면 너비에 따라 달라지는 여백을 clamp()로 바꿉니다. 색이 있는 띠가 계산된 여백입니다.',
+    fields: [
+      list('property', '적용 위치', { 'padding-block':'위아래 안쪽', 'padding-inline':'좌우 안쪽', gap:'항목 간격' }, { wide:true }),
+      number('from', '최소 화면 너비', 360, 1, 10000), number('to', '최대 화면 너비', 1280, 2, 20000),
+      number('low', '최소 여백', 16, 0, 300), number('high', '최대 여백', 72, 0, 300), rootSize, screenWidth
+    ],
+    validate(s) {
+      if (s.to <= s.from) return ['to', '최대 화면 너비를 최소 너비보다 크게 입력하세요.'];
+      if (s.high < s.low) return ['high', '최대 여백을 최소 여백 이상으로 입력하세요.'];
+    },
+    calculate(s) {
+      const { clamp, actual, metric } = fluidValue(s);
+      const css = { ...(s.property === 'gap' ? { display:'grid' } : {}), [s.property]:clamp };
+      const style = applyStyle({ [s.property]:px(actual) });
+      return { selector: '.section', css, metric,
+        preview: '<div class="pkt-space" style="' + style + '"><span>01</span><span>02</span></div>' };
+    }
+  },
+  {
+    id: 'truncate', label: '여러 줄 말줄임', icon: 'text-align-left',
+    intro: '한 줄과 여러 줄에 맞춰 적절한 말줄임 코드를 생성합니다. 상자의 너비와 실제 문구를 바꿔 보세요.',
+    fields: [
+      slider('lines', '최대 줄 수', 2, 1, 8, '줄', { integer:true }),
+      slider('width', '상자 너비', 300, 80, 900), slider('font', '글자 크기', 18, 10, 50),
+      sample('고요한 새벽, 커튼 사이로 들어오는 빛을 바라보다가 오늘은 조금 다른 길로 출근해야겠다는 생각을 했다. 작은 변화로 시작된 하루의 기록.')
+    ],
+    actions: [preset('한 줄', {lines:1}), preset('두 줄', {lines:2}), preset('세 줄', {lines:3})],
+    calculate(s) {
+      const rule = s.lines === 1 ? { display:'block', 'white-space':'nowrap', 'text-overflow':'ellipsis' } :
+        { display:'-webkit-box', '-webkit-box-orient':'vertical', '-webkit-line-clamp':String(s.lines), 'overflow-wrap':'anywhere' };
+      const css = { width:'min(100%, ' + px(s.width) + ')', 'font-size':px(s.font), 'line-height':'1.55', ...rule, overflow:'hidden' };
+      return { selector: '.excerpt', css, metric:s.lines + '줄',
+        preview:'<p class="pkt-excerpt" style="' + applyStyle(css) + '">' + escapeHTML(s.sample) + '</p>' };
+    }
+  },
+  {
+    id: 'pattern', label: '반복 배경 패턴', icon: 'dots-nine',
+    intro: '이미지 없이 반복되는 점, 격자와 줄무늬 배경을 만듭니다.',
+    fields: [
+      list('type', '무늬', { dots:'점', grid:'격자', stripe:'사선' }, { wide:true }),
+      color('fg', '무늬색', '#475C68'), color('bg', '배경색', '#E4EDE4'),
+      slider('size', '반복 간격', 24, 3, 120), slider('width', '선 두께 또는 점 지름', 4, 1, 48),
+      slider('angle', '각도', 45, 0, 180, '°', { when:s=>s.type==='stripe' })
+    ],
+    actions:[swap('무늬색과 배경색 맞바꾸기','fg','bg')],
+    validate(s) { if (s.width >= s.size) return ['width', '두께와 지름은 반복 간격보다 작게 설정하세요.']; },
+    calculate(s) {
+      const stop = s.fg + ' 0 ' + px(s.width) + ', transparent ' + px(s.width);
+      const layers = {
+        dots:'radial-gradient(circle, ' + s.fg + ' ' + px(s.width/2) + ', transparent ' + px(s.width/2+.5) + ')',
+        grid:'linear-gradient(90deg, ' + stop + '), linear-gradient(' + stop + ')',
+        stripe:'repeating-linear-gradient(' + s.angle + 'deg, ' + stop + ' ' + px(s.size) + ')'
+      };
+      const css = { 'background-color':s.bg, 'background-image':layers[s.type] };
+      if (s.type !== 'stripe') css['background-size'] = px(s.size) + ' ' + px(s.size);
+      return { selector: '.pattern', css, metric:px(s.size),
+        preview:'<div class="pkt-gradient" style="' + applyStyle(css) + '"></div>' };
+    }
+  },
+  {
+    id: 'transform', label: '이동과 회전', icon: 'perspective',
+    intro: '기준점을 옮겨 회전, 크기와 기울기가 어떻게 달라지는지 확인하세요. 점선은 원래 자리입니다.',
+    fields: [
+      list('origin', '기준점', options(['center','top left','top right','bottom left','bottom right']), {wide:true}),
+      slider('angle','회전', -15,-180,180,'°'), slider('scale','크기',100,10,200,'%'),
+      slider('skew','가로 기울기',0,-60,60,'°'), slider('x','가로 이동',10,-160,160), slider('y','세로 이동',0,-120,120)
+    ],
+    actions:[preset('원래 위치', { angle:0, scale:100, skew:0, x:0, y:0 })],
+    calculate(s) {
+      const css = { 'transform-origin':s.origin, transform:'translate(' + px(s.x) + ', ' + px(s.y) +
+        ') rotate(' + s.angle + 'deg) skewX(' + s.skew + 'deg) scale(' + round(s.scale / 100) + ')' };
+      return { selector: '.item', css, metric:s.angle + '°',
+        preview:'<div class="pkt-origin">' + tile(css) + '</div>' };
+    }
+  },
+  {
+    id: 'object-fit', label: '이미지 채우기', icon: 'crop',
+    intro: '이미지의 가로세로 비율과 맞춤 방식을 정한 뒤 잘리는 부분의 위치를 조절합니다.',
+    fields: [
+      photoField, list('ratio','상자 비율',options(['1 / 1','16 / 9','4 / 3','3 / 4','9 / 16'])),
+      list('fit','맞춤 방식',options(['cover','contain','fill','none','scale-down'])),
+      slider('x','가로 위치',50,0,100,'%'), slider('y','세로 위치',50,0,100,'%')
+    ],
+    actions:[preset('좌상단', {x:0, y:0}),preset('중앙', {x:50, y:50}),preset('우하단', {x:100, y:100})],
+    calculate(s) {
+      const css = { width:'100%', height:'auto', 'aspect-ratio':s.ratio,
+        'object-fit':s.fit, 'object-position':s.x + '% ' + s.y + '%' };
+      const [w,h] = s.ratio.split(' / ').map(Number);
+      return { selector: '.thumbnail', css, metric:s.fit,
+        preview:'<div class="pkt-photo" style="width:' + px(244*w/h) + '">' + photo(s,css) + '</div>' };
+    }
+  },
+  {
+    id: 'color', label: '색상 코드 변환', icon: 'palette',
+    intro: 'HEX를 입력하고 불투명도를 정하세요. 원하는 형식을 누르면 색상 값만 복사됩니다.',
+    fields: [
+      color('hex','기준색','#E06434'),list('output','출력 형식',options(['HEX','RGB','HSL'])),
+      slider('opacity','불투명도',100,0,100,'%')
+    ],
+    actions:[preset('25%', {opacity:25}),preset('50%', {opacity:50}),preset('75%', {opacity:75}),preset('100%', {opacity:100})],
+    calculate(s) {
+      const alpha = s.opacity === 100 ? '' : ' / ' + s.opacity + '%';
+      const suffix = s.opacity === 100 ? '' : Math.round(s.opacity * 255 / 100).toString(16).padStart(2,'0').toUpperCase();
+      const codes = { HEX:s.hex + suffix, RGB:'rgb(' + rgb(s.hex).join(' ') + alpha + ')', HSL:'hsl(' + hsl(s.hex) + alpha + ')' };
+      const palette = Object.values(codes).map(code => '<button type="button" data-value="' + code +
+        '" aria-label="' + code + ' 복사">' + code + icon('copy') + '</button>').join('');
+      return { selector: '.text', css:{ color:codes[s.output] }, metric:s.opacity + '%',
+        preview:'<div class="pkt-swatch"><div style="--tone:' + codes[s.output] + '"></div>' + palette + '</div>' };
+    }
   }
 ];
 
-function defaults(tool) {
+export function defaults(tool) {
   const data = {};
   for (const f of tool.fields) {
     data[f.key] = f.value;
@@ -278,20 +531,31 @@ function formatCode(result) {
   const text = selector + ' {\n' + entries.map(([k,v]) => '  ' + k + ': ' + v + ';').join('\n') + '\n}';
   const html = '<b>' + escapeHTML(selector) + '</b> {\n' +
     entries.map(([k,v]) => '  <span>' + escapeHTML(k) + '</span>: ' + escapeHTML(v) + ';').join('\n') + '\n}';
-  return { text, html };
+  const extra = result.after ? '\n' + result.after : '';
+  return { text:text + extra, html:html + escapeHTML(extra) };
 }
 
 // Preserve settings while moving between tools. No project content goes to a server.
 const drafts = new Map();
 let lastTool = defs[0].id;
+const groups = [
+  ['텍스트', ['type', 'clamp', 'truncate', 'text-shadow']],
+  ['레이아웃', ['units', 'spacing', 'grid', 'flex', 'ratio']],
+  ['색과 배경', ['color', 'contrast', 'gradient', 'pattern']],
+  ['이미지', ['object-fit', 'filter', 'clip']],
+  ['효과와 모션', ['shadow', 'radius', 'transform', 'transition']]
+].map(([label, ids]) => ({ label, tools:ids.map(id => defs.find(tool => tool.id === id)) }));
 
 export function mountTools(host, { copy }) {
   const root = document.createElement('div');
   root.className = 'pkt-workbench';
-  const menu = Object.fromEntries(defs.map(tool => [tool.id, tool.label]));
+  const sections = groups.map(({label,tools}) => '<details><summary>' + label + icon('caret-down') + '</summary>' +
+    tools.map(tool => '<button type="button" data-tool="' + tool.id + '">' + icon(tool.icon) + tool.label + '</button>').join('') +
+    '</details>').join('');
+  const groupedOptions = groups.map(({label,tools}) => '<optgroup label="' + label + '">' +
+    toOptions(Object.fromEntries(tools.map(t => [t.id, t.label])), lastTool) + '</optgroup>').join('');
   root.innerHTML = '<nav class="pkt-navigation" aria-label="CSS 도구 선택">' +
-    defs.map(tool => '<button type="button" data-tool="' + tool.id + '">' + icon(tool.icon) + tool.label + '</button>').join('') +
-    '<select aria-label="CSS 도구 선택">' + toOptions(menu, lastTool) + '</select></nav>' +
+    sections + '<select aria-label="CSS 도구 선택">' + groupedOptions + '</select></nav>' +
     '<div class="pkt-main"></div>';
   host.replaceChildren(root);
   const main = root.querySelector('.pkt-main');
@@ -299,11 +563,14 @@ export function mountTools(host, { copy }) {
   let tool, values, code;
 
   function show(id) {
-    tool = defs.find(t => t.id === id);
-    lastTool = id;
-    menuSelect.value = id;
-    root.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
-    values = drafts.get(id) || defaults(tool);
+    tool = defs.find(t => t.id === (id || lastTool)) || defs[0];
+    lastTool = tool.id;
+    menuSelect.value = tool.id;
+    root.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool.id)));
+    root.querySelectorAll('details').forEach(section => {
+      section.open = !!section.querySelector('[aria-pressed="true"]');
+    });
+    values = drafts.get(tool.id) || defaults(tool);
     const actions = (tool.actions || []).map(({ label }, index) =>
       '<button type="button" data-preset="' + index + '">' + label + '</button>').join('');
     main.innerHTML =
@@ -380,7 +647,17 @@ export function mountTools(host, { copy }) {
     main.querySelector('output').textContent = result.metric;
   }
 
-  menuSelect.onchange = () => show(menuSelect.value);
+  function navigate(id) {
+    if (location.hash !== '#tools/' + id) location.hash = 'tools/' + id;
+  }
+  menuSelect.onchange = () => navigate(menuSelect.value);
+  root.querySelectorAll('details').forEach(group => {
+    group.ontoggle = () => {
+      if (group.open) root.querySelectorAll('details').forEach(el => {
+        if (el !== group) el.open = false;
+      });
+    };
+  });
   main.oninput = e => {
     const linked = e.target.dataset.link;
     if (linked) main.querySelector('[data-key="' + linked + '"]').value = e.target.value;
@@ -390,7 +667,13 @@ export function mountTools(host, { copy }) {
     const btn = e.target.closest('button');
     if (!btn) return;
     const d = btn.dataset;
-    if (d.tool) show(d.tool);
+    if (d.tool) navigate(d.tool);
+    else if ('play' in d) {
+      const active = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', String(active));
+      btn.querySelector('span').textContent = active ? '←' : '→';
+      btn.querySelector('b').textContent = active ? '눌러서 복귀' : '눌러서 이동';
+    }
     else if (d.value) copy(d.value);
     else if ('copy' in d) copy(code);
     else if ('reset' in d) {
@@ -403,5 +686,6 @@ export function mountTools(host, { copy }) {
       main.querySelector('[data-preset="' + d.preset + '"]').focus({ preventScroll: true });
     }
   };
-  show(lastTool);
+  show(location.hash.match(/^#tools\/([^/?]+)/)?.[1]);
+  return show;
 }
