@@ -137,7 +137,11 @@ function decorateComparison(i,head,palette){
   if(i.date||i.truncated)head.append(make('small','',[i.date,i.truncated?'일부 캡처':''].filter(Boolean).join(' · ')));
   if(i.style){
     const s=i.style;
-    head.append(make('small','',[i.label,s.height?s.height+'px 높이':'',s.radius!=null?'R '+s.radius:'',s.font_size?s.font_size+'px':'',s.font_weight?'굵기 '+s.font_weight:'굵기 미확인',i.capturedStyles?.padding?'여백 '+i.capturedStyles.padding:''].filter(Boolean).join(' · ')));
+    const specs=make('dl','compare-specs');
+    for(const [label,value] of [['문구',i.label],['높이',s.height&&s.height+'px'],['글자',s.font_size&&s.font_size+'px'],['굵기',s.font_weight],['모서리',s.radius!=null?s.radius+'px':''],['여백',i.capturedStyles?.padding]]){
+      const v=make('dd','',String(value||'미수집'));v.title=v.textContent;specs.append(make('dt','',label),v);
+    }
+    head.append(specs);
   }
   for(const dot of [...palette.children]){
     const b=button('bare','',()=>{elements.compareDialog.close();elements.viewer.close();elements.brandDialog.close();setFilter({...structuredClone(DEFAULT_FILTERS),color:dot.title})},{'aria-label':dot.title+' 검색',title:dot.title});

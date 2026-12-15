@@ -43,6 +43,11 @@ await run('loadSignatures()');
 assert(run('state.items.filter(i=>i.words?.length).length')>=100);
 assert(run('state.items.some(i=>i.signature?.[0]?.length&&!i.analysis)'));
 assert.equal(run('catalogRuntime.details.size'),0);
+for(const [label,k,expected] of [['자차 미가입','신청',false],['서비스 가입사실 확인','신청',false],['가입하기','신청',true],['CONTACT RESEARCH','탐색',false],['구매 상담','구매',false],['Search','탐색',true]]){
+  context.sample={label};
+  run('indexItem(sample)');
+  assert.equal(context.sample.intent.includes(k),expected,label);
+}
 const aliases=[
  ['토스 뱅크','Toss Bank'],['카드 신청','카드신청'],['더 알아보기','더알아보기'],['장기 렌트','장기렌트'],['모바일','스마트폰'],['모바일','mobile'],['PC','데스크톱'],
  ['버튼','CTA'],['파비콘','favicon'],['알약','pill'],['히어로','첫 화면'],['폼','입력 폼'],['외곽선','라인'],['국내','한국'],['금융권','금융'],['메뉴 아이콘','icon'],['헤더','header'],['탭','tab'],['앱 아이콘','appicon'],['파랑','blue'],['어두운','dark'],['네이버','NAVER'],['전체 페이지','풀페이지'],['로고','logo'],['배너','banner'],['섹션','section'],['푸터','footer'],['햄버거','GNB'],['플로팅','고정 바'],['카카오뱅크','kakaobank']

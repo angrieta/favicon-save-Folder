@@ -242,3 +242,15 @@ body.has-selection .tile-check .ph{opacity:0}
   .deck .view-switch button{min-height:40px}
   body .tile-caption .tile-heart{min-height:32px;min-width:32px}
 }
+
+.board-note .note-edit{margin-right:auto;white-space:normal;text-align:left;overflow-wrap:anywhere;min-width:0}
+.flow-part{font-size:12px;word-break:break-all;color:var(--accent-text)}
+.flow-field{width:100%;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font:inherit}
+.check-row{display:flex;justify-content:space-between;align-items:center;min-height:55px;border-top:1px solid var(--line)}
+#studio-content .brief{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-block:16px}
+#studio-content .brief textarea{min-height:80px;font-size:14px}
+.compare-specs{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);font-size:12px;gap:4px 9px;margin:5px 0}
+.compare-specs dt{color:var(--muted)}
+.compare-specs dd{margin:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.compare-content.stacked .compare-column:has(.compare-specs){min-height:267px}
+@media(max-width:620px){#studio-content .brief{grid-template-columns:1fr}.board-note{flex-wrap:wrap;gap:6px}.board-note .flow-part{width:100%}}

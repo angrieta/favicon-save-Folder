@@ -1,10 +1,10 @@
 // Plain-language queries are compiled once. Keep explicit filters independent.
 const fold = value => String(value??"").normalize("NFKC").toLowerCase().replace(/[\s._·/–-]+/g,"");
 const PURPOSES = {
-  신청:/신청|가입|register|sign *up|join/i, 예약:/예약|대여|항공권|booking|book now|check.in/i,
-  상담:/상담|문의|챗봇|연락|contact|support|talk to/i, 구매:/구매|결제|장바구니|buy|shop|checkout/i,
+  신청:/신청(?!자)|(?<!미)가입(?!사실)|\bregister\b|\bsign *up\b|\bjoin\b(?! the chat)/i, 예약:/예약|대여|항공권|\bbooking\b|book now|check[ -]?in\b/i,
+  상담:/상담|문의|챗봇|연락|contact|support|talk to/i, 구매:/구매(?!\s*상담)|결제(?!금액)|장바구니|\b(buy|shop|checkout)\b/i,
   비교:/비교|가격|요금|견적|pricing|compare/i, 로그인:/로그인|sign *in|log *in/i,
-  다운로드:/다운로드|앱 받기|download|app store/i, 탐색:/검색|찾기|검색창|search|find/i
+  다운로드:/다운로드|앱 받기|download|app store/i, 탐색:/검색|찾기|검색창|\bsearch\b|\bfind\b(?! out more)/i
 };
 const QUERY_GROUPS = {
   kind:{

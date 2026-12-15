@@ -188,7 +188,7 @@ function exportZip(items,name) {
   $('#export-dialog').showModal();
 }
 
-function backupPayload(){return {application:'brand-reference',version:1,exportedAt:new Date().toISOString(),notes:studioPrefs.notes,favorites:state.favorites,boards:state.boards};}
+function backupPayload(){return {application:'brand-reference',version:1,exportedAt:new Date().toISOString(),notes:studioPrefs.notes,sections:studioPrefs.sections,favorites:state.favorites,boards:state.boards};}
 function restoreSavedKeys() {
   let changed=false; const restored={};
   for(const [key,record] of Object.entries(state.favorites)){
@@ -212,9 +212,15 @@ function validateBackup(payload) {
     if(!v||typeof v.selected!=='boolean'||(v.boards!==undefined&&!Array.isArray(v.boards))||!Number.isFinite(Date.parse(v.updatedAt)))throw new Error('저장한 자료 정보가 올바르지 않습니다.');
     return[k,{...v,boards:(v.boards||[]).filter(b=>typeof b==='string'&&safeKey(b)),selected:v.selected}];
   }));
-  const notes={};
-  for(const [id,values] of Object.entries(payload.notes||{}))if(Object.hasOwn(boards,id)&&values&&typeof values==='object')notes[id]=Object.fromEntries(Object.entries(values).filter(([k,v])=>safeKey(k)&&typeof v==='string').map(([k,v])=>[k,v.slice(0,500)]));
-  return {favorites,boards,notes};
+  const annotations=(input,limit)=>{
+    const result={};
+    for(const [id,values] of Object.entries(input||{})){
+      if(!Object.hasOwn(boards,id)||!values||typeof values!=='object')continue;
+      result[id]=Object.fromEntries(Object.entries(values).filter(([k,v])=>safeKey(k)&&typeof v==='string').map(([k,v])=>[k,v.slice(0,limit)]));
+    }
+    return result;
+  };
+  return {favorites,boards,notes:annotations(payload.notes,500),sections:annotations(payload.sections,40)};
 }
 
 let pendingBackup=null;
@@ -230,7 +236,8 @@ function setupReferenceUpgrades() {
   });
   $('#backup-apply').addEventListener('click',()=>{
     if(!pendingBackup)return;
-    restorePoint=structuredClone({records:{favorites:state.favorites,boards:state.boards},notes:studioPrefs.notes});
+    restorePoint=structuredClone({records:{favorites:state.favorites,boards:state.boards},notes:studioPrefs.notes,sections:studioPrefs.sections});
+    for(const [id,parts] of Object.entries(pendingBackup.sections))studioPrefs.sections[id]={...parts,...studioPrefs.sections[id]};
     for(const [id,notes] of Object.entries(pendingBackup.notes))studioPrefs.notes[id]={...notes,...studioPrefs.notes[id]};
     saveStudio();
     state.favorites=mergeByUpdatedAt(state.favorites,pendingBackup.favorites);state.boards=mergeByUpdatedAt(state.boards,pendingBackup.boards);
