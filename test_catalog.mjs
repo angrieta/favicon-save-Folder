@@ -15,10 +15,38 @@ vm.runInContext(fs.readFileSync('reference-upgrades.js','utf8'),context);
 vm.runInContext(fs.readFileSync('app.js','utf8').split('\nloadSavedState();')[0],context);
 const run=code=>vm.runInContext(code,context);
 context.input={site:read('site.json'),gdweb:read('gdweb-static.json'),history:read('history.json'),icons:read('icons.json'),analysis:{...read('analysis.json'),...read('gdweb-analysis.json')}};
-const supplement=read("studio-supplement.json");
-context.input.site.layouts.push(...supplement.layouts);
-context.input.site.entries.push(...supplement.entries);
-Object.assign(context.input.analysis,supplement.analysis);
+const fashionBeauty=read('fashion-beauty.json');
+const knownSlugs=new Set(context.input.site.rows.map(row=>row.slug));
+for(const row of fashionBeauty.rows){
+  assert(!knownSlugs.has(row.slug),row.slug);
+  knownSlugs.add(row.slug);
+}
+for (const supplement of [read('studio-supplement.json'),fashionBeauty]) {
+  context.input.site.rows.push(...(supplement.rows || []));
+  context.input.site.layouts.push(...supplement.layouts);
+  context.input.site.entries.push(...supplement.entries);
+  Object.assign(context.input.analysis,supplement.analysis);
+}
+const expandedLayouts=new Map(fashionBeauty.layouts.map(l=>[l.path,l]));
+assert.equal(expandedLayouts.size,fashionBeauty.layouts.length);
+const seenBrands=new Set();
+for(const l of fashionBeauty.layouts){
+  assert(knownSlugs.has(l.slug));
+  seenBrands.add(l.slug);
+  assert(['패션_의류','뷰티_코스메틱'].includes(l.category));
+  assert(fs.existsSync(l.path)&&fs.existsSync('thumbs/'+l.path),l.path);
+  assert(fashionBeauty.analysis[l.sha256],l.path);
+}
+for(const row of fashionBeauty.rows)assert(seenBrands.has(row.slug),row.slug);
+for(const entry of fashionBeauty.entries){
+  const l=expandedLayouts.get(entry.layout);
+  assert(l&&l.slug===entry.slug&&l.device===entry.device,entry.layout);
+  for(const r of entry.regions){
+    const [x,y,w,h]=r.box;
+    assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=l.width&&y+h<=l.height,r.thumb);
+    assert(fs.existsSync(r.thumb)&&fashionBeauty.analysis[r.sha256],r.thumb);
+  }
+}
 run('state.analysis=input.analysis;buildItems([...input.site.rows,...input.gdweb],input.site.layouts,input.history,input.icons,input.site.entries);');
 const original=run('state.items');
 const keys=new Set(original.map(i=>i.key));

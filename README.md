@@ -2,6 +2,15 @@
 
 국내외 유명 회사 공식 웹사이트의 레이아웃, 헤더·푸터·카드·섹션 같은 화면 구성 요소, 버튼, 로고, 배너, 아이콘, 포인트 컬러를 회사와 업종별로 모은 정적 웹 라이브러리입니다.
 
+## [패션·의류와 뷰티·코스메틱 레이아웃](https://angrieta.github.io/favicon-save-Folder/?view=brands&kind=layout&cat=패션_의류,뷰티_코스메틱) · 2026-12-18
+
+두 업종의 공식 홈페이지를 PC와 모바일에서 수집했습니다. [패션·의류](https://angrieta.github.io/favicon-save-Folder/?view=brands&kind=layout&cat=패션_의류)와 [뷰티·코스메틱](https://angrieta.github.io/favicon-save-Folder/?view=brands&kind=layout&cat=뷰티_코스메틱)을 따로 열거나, [첫 화면](https://angrieta.github.io/favicon-save-Folder/?kind=layout&part=hero&cat=패션_의류,뷰티_코스메틱)을 모아 볼 수 있습니다.
+
+- 376개 브랜드에서 PC 279장과 모바일 327장을 추가했습니다. 이 중 230개 브랜드는 두 기기 화면을 모두 볼 수 있습니다.
+- 첫 화면, 헤더, 상품 카드, 섹션, 푸터 2,211개를 원본 위의 영역으로 기록했습니다. 각 영역은 검색과 비교에 사용할 수 있습니다.
+- 긴 페이지는 PC에서 최대 6,300px, 모바일에서 최대 5,200px까지 담았습니다. 원래 페이지보다 짧은 캡처는 데이터에 `truncated`로 표시합니다. 촬영 시점과 접속 지역에 따라 현재 사이트와 달라질 수 있습니다.
+- `fashion-beauty.json`에 추가 브랜드, 캡처 원본 경로, 영역 좌표와 색상 정보를 저장합니다. 자료를 바꾼 후 `node build_catalog.mjs`와 `node test_catalog.mjs`를 실행합니다.
+
 ## 매일 들어오는 [새 자료](https://angrieta.github.io/favicon-save-Folder/?collection=feed)
 
 [GitHub Actions](https://github.com/angrieta/favicon-save-Folder/actions/workflows/reference-feed.yml)가 한국 시간 매일 오전 7시 17분에 [Siteinspire](https://www.siteinspire.com/websites/feed), [Minimal Gallery](https://minimal.gallery/feed/), [One Page Love](https://onepagelove.com/feed), [CSS Winner](https://www.csswinner.com/feed), [디자인플러스](https://design.co.kr/feed/)의 공개 RSS를 확인합니다. 새로 발행된 작업이 없으면 확인 시각만 갱신합니다. 실행 시각은 GitHub 대기 상황에 따라 달라질 수 있습니다.

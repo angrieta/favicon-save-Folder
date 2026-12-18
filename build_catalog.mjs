@@ -12,10 +12,13 @@ vm.runInContext(fs.readFileSync('reference-search.js','utf8'),context);
 vm.runInContext(fs.readFileSync('reference-upgrades.js','utf8'),context);
 vm.runInContext(fs.readFileSync('app.js','utf8').split('\nloadSavedState();')[0],context);
 context.input = {site:read('site.json'),gdweb:read('gdweb-static.json'),history:read('history.json'),icons:read('icons.json'),analysis:{...read('analysis.json'),...read('gdweb-analysis.json')}};
-const supplement=read("studio-supplement.json");
-context.input.site.layouts.push(...supplement.layouts);
-context.input.site.entries.push(...supplement.entries);
-Object.assign(context.input.analysis,supplement.analysis);
+for (const source of ['studio-supplement.json', 'fashion-beauty.json']) {
+  const supplement=read(source);
+  context.input.site.rows.push(...(supplement.rows || []));
+  context.input.site.layouts.push(...supplement.layouts);
+  context.input.site.entries.push(...supplement.entries);
+  Object.assign(context.input.analysis,supplement.analysis);
+}
 vm.runInContext('state.analysis=input.analysis;buildItems([...input.site.rows,...input.gdweb],input.site.layouts,input.history,input.icons,input.site.entries);',context);
 const rows = vm.runInContext('state.rows',context);
 const rowFields=['slug','company','category','sub','region','page_title','official_url','status','collection','gdweb_url','featuredGroup','featuredDate','description','tags','fonts','captureNote','mark','logo'];
