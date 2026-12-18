@@ -14,6 +14,12 @@ vm.runInContext(fs.readFileSync('app.js','utf8').split('\nloadSavedState();')[0]
 context.input = {site:read('site.json'),gdweb:read('gdweb-static.json'),history:read('history.json'),icons:read('icons.json'),analysis:{...read('analysis.json'),...read('gdweb-analysis.json')}};
 for (const source of ['studio-supplement.json', 'fashion-beauty.json']) {
   const supplement=read(source);
+  for (const page of supplement.officialPages || []) {
+    const row=context.input.site.rows.find(r=>r.slug===page.slug);
+    if (!row) throw new Error('Missing brand: '+page.slug);
+    row.page_url=page.page_url;
+    row.page_title=page.page_title;
+  }
   context.input.site.rows.push(...(supplement.rows || []));
   context.input.site.layouts.push(...supplement.layouts);
   context.input.site.entries.push(...supplement.entries);

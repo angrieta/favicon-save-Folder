@@ -22,6 +22,12 @@ for(const row of fashionBeauty.rows){
   knownSlugs.add(row.slug);
 }
 for (const supplement of [read('studio-supplement.json'),fashionBeauty]) {
+  for(const page of supplement.officialPages||[]){
+    const row=context.input.site.rows.find(r=>r.slug===page.slug);
+    assert(row&&supplement.layouts.some(l=>l.slug===page.slug&&l.page_url===page.page_url));
+    row.page_url=page.page_url;
+    row.page_title=page.page_title;
+  }
   context.input.site.rows.push(...(supplement.rows || []));
   context.input.site.layouts.push(...supplement.layouts);
   context.input.site.entries.push(...supplement.entries);
@@ -59,6 +65,9 @@ context.manifest=read('catalog/manifest.json');
 context.manifest.ocr=read(context.manifest.ocrFile.path);
 run('state.rows=[];state.items=[];state.rowBySlug=new Map();state.itemByKey=new Map();catalogRuntime.manifest=manifest;');
 for(const group of context.manifest.groups){context.group=group;context.pack=read(group.browse.path);run('hydrateCatalog(group,pack)');}
+for(const page of fashionBeauty.officialPages||[]){
+  assert.equal(run('state.rows').find(r=>r.slug===page.slug).official_url,page.page_url);
+}
 assert.equal(run('state.items.length'),original.length);
 assert.deepEqual(new Set(run('state.items').map(i=>i.key)),keys);
 for(const group of context.manifest.groups){

@@ -121,7 +121,7 @@ async function refreshCatalogView({push=false,keepScroll=false}={}) {
 async function loadPackedLibrary() {
   catalogRuntime.restoring=true;
   try {
-    catalogRuntime.manifest=await fetchJson('catalog/manifest.json?v=25');
+    catalogRuntime.manifest=await fetchJson('catalog/manifest.json?v=26');
     const itemKey=readUrl();
     const reading=loadFeed();
     if(catalogRuntime.manifest.ocrFile)try{
