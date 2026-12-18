@@ -300,3 +300,109 @@ body.has-selection .tile-check .ph{opacity:0}
   .edition-bar .fraction{display:none}
   .edition-bar h1{font-size:18px}
 }
+
+/* Keep filters alongside the results whenever the workspace has room. */
+body.filters-pinned .workspace {
+  display:grid;
+  grid-template-columns:clamp(218px,18vw,260px) minmax(0,1fr);
+  gap:clamp(18px,2vw,36px);
+  align-items:start;
+}
+.filters-pinned #filter-panel {
+  display:block;
+  position:sticky;
+  inset:var(--deck-height) auto auto;
+  z-index:2;
+  height:calc(100dvh - var(--deck-height));
+  width:auto;
+  min-width:0;
+  padding:0 16px 24px 0;
+  border-right:1px solid var(--line);
+  background:var(--bg);
+  scroll-padding-top:62px;
+}
+.filters-pinned #filter-panel .panel-head {
+  padding:12px 0;
+  margin-bottom:12px;
+  background:var(--bg);
+  gap:8px;
+}
+.filters-pinned #filter-panel h2 {margin-right:auto;font-size:17px}
+.filters-pinned #filter-close {height:34px;width:34px;min-height:34px}
+.filters-pinned #filter-close i {display:none}
+.filters-pinned #filter-close::before {
+  content:"";width:9px;height:9px;border:solid currentColor;
+  border-width:0 0 1.6px 1.6px;transform:rotate(45deg);margin-left:4px;
+}
+#filter-clear {font-size:12px;min-height:32px}
+.filters-pinned .apply-row,.filters-pinned #filter-open,.filters-pinned #quick-categories,.filters-pinned #reset-visible {display:none}
+.filters-pinned #collection-nav {min-height:0;gap:4px;margin-bottom:0;border:0}
+.filters-pinned #collection-nav button {flex:1;padding:6px 4px;font-size:12px;height:33px}
+.filters-pinned #gdweb-nav-count {display:none}
+.filters-pinned #archive-filters {margin:12px 0 0}
+.filters-pinned .facet {padding-block:14px}
+.filters-pinned .facet h3,.filters-pinned .facet summary {font-size:13px}
+.filters-pinned .facet h3 {margin-bottom:8px}
+#category-total {font-size:12px;font-weight:500;color:var(--muted);margin-left:3px}
+.filters-pinned #filter-panel .cat-list {
+  max-height:230px;
+  margin:0;
+  scrollbar-width:thin;
+  scrollbar-color:var(--line-strong) transparent;
+}
+@media(min-height:880px){
+  .filters-pinned #filter-panel .cat-list {max-height:296px}
+}
+@media(max-height:680px){
+  .filters-pinned #filter-panel .cat-list {max-height:164px}
+}
+.filters-pinned .cat-row {padding-inline:6px;gap:7px;border-radius:5px}
+.filters-pinned .cat-row small,.filters-pinned .facet-chip small {color:var(--muted)}
+#filter-panel .cat-row[aria-pressed=true],#filter-panel .facet-chip[aria-pressed=true] {
+  background:color-mix(in srgb,var(--accent) 9%,var(--bg));
+  color:var(--accent-text);
+}
+#filter-panel .cat-row[aria-pressed=true] small {color:inherit;opacity:1}
+#filter-panel .cat-row:focus-visible,.quick-category:focus-visible {outline-offset:-2px}
+.filters-pinned .panel-options {padding-top:16px;border-top:1px solid var(--line)}
+.filters-pinned .panel-options .option {font-size:12px;padding:6px 8px}
+@media(min-width:981px){
+  body .kind-tabs {flex-wrap:wrap;mask-image:none;overflow:visible}
+  body .kind-tabs::after, #all-types {display:none}
+  .filters-pinned .kind-tabs .kind-tab {padding-inline:clamp(8px,3vw - 27px,14px)}
+}
+@media(min-width:981px) and (max-width:1179px){
+  .filters-pinned .kind-tabs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%}
+  .filters-pinned .kind-tabs .kind-tab {padding-inline:4px;justify-content:center}
+}
+
+/* The same multi-select controls stay within reach on narrow screens. */
+#quick-categories {
+  display:flex;
+  position:sticky;
+  top:var(--deck-height);
+  z-index:4;
+  gap:6px;
+  padding:6px 0;
+  border-bottom:1px solid var(--line);
+  background:var(--bg);
+  overflow-x:auto;
+  scrollbar-width:thin;
+}
+.quick-category {
+  flex:none;
+  cursor:pointer;
+  min-height:36px;
+  padding:0 11px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--bg);
+  color:var(--ink-soft);
+  font-size:13px;
+  font-weight:550;
+}
+.quick-category[aria-pressed=true] {color:var(--accent-text);border-color:var(--accent);font-weight:700}
+@media(max-width:720px){
+  #quick-categories {top:0;scrollbar-width:none}
+  .quick-category {min-height:40px}
+}

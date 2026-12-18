@@ -52,8 +52,9 @@ const REGION_OPTIONS = [
 ];
 
 const CATEGORY_ORDER = [
+  "패션_의류", "뷰티_코스메틱",
   "장기렌트_리스", "렌터카_국내", "렌터카_글로벌", "자동차", "금융", "핀테크_결제", "테크_플랫폼", "글로벌_SaaS", "AI_서비스",
-  "유통_커머스", "라이프스타일_리테일", "패션_의류", "뷰티_코스메틱", "식품_생활", "가전_디바이스", "게임_엔터", "미디어_콘텐츠",
+  "유통_커머스", "라이프스타일_리테일", "식품_생활", "가전_디바이스", "게임_엔터", "미디어_콘텐츠",
   "항공_여행", "스포츠_레저", "교육_헬스케어", "부동산_공간", "문화_공공", "디자인_에이전시", "산업_건설_통신",
 ];
 
@@ -1033,21 +1034,29 @@ function categoryCount(category) {
 }
 
 function renderCategoryChips() {
+  const list = elements.categoryChips, quick = $("#quick-categories");
+  const top = list.scrollTop, left = quick.scrollLeft;
   const fragment = document.createDocumentFragment();
-  const row = (label, count, selected, onClick) => {
-    const entry = button("cat-row", "", onClick, { "aria-pressed": String(selected) });
+  const shortcuts = document.createDocumentFragment();
+  const categories = sortedCategories();
+  $("#category-total").textContent = categories.length + "개";
+  for (const category of [undefined, ...categories]) {
+    const label = category ? categoryLabel(category) : "전체 업종";
+    const count = categoryCount(category);
+    const selected = category ? state.cats.includes(category) : !state.cats.length;
+    const onClick = () => category ? toggleList("cats", category) : setFilter({ cats: [] });
+    const attrs = { "aria-pressed": String(selected) };
+    const entry = button("cat-row", "", onClick, attrs);
     entry.append(make("span", "cat-check"), make("span", "cat-label", label), make("small", "", numberFormat(count)));
     if (!count && !selected) entry.classList.add("is-empty");
-    return entry;
-  };
-  fragment.append(row("전체 업종", categoryCount(), !state.cats.length, () => setFilter({ cats: [] })));
-  sortedCategories().forEach((category) => {
-    const selected = state.cats.includes(category);
-    fragment.append(row(categoryLabel(category), categoryCount(category), selected, () => {
-      setFilter({ cats: selected ? state.cats.filter((value) => value !== category) : [...state.cats, category] });
-    }));
-  });
-  elements.categoryChips.replaceChildren(fragment);
+    fragment.append(entry);
+    shortcuts.append(button("quick-category", label, onClick, attrs));
+  }
+  list.replaceChildren(fragment);
+  list.scrollTop = top;
+  quick.hidden = !categories.length || state.collection === "feed";
+  quick.replaceChildren(shortcuts);
+  quick.scrollLeft = left;
 }
 
 function renderKindTabs() {
@@ -2947,6 +2956,16 @@ function closeOnBackdrop(dialog) {
   });
 }
 
+function fitResults() {
+  if (state.study || filterDraft) return;
+  finishDesk();
+  if (state.view !== "brands" && state.view !== "colors" && state.rows.length) {
+    const shown = state.rendered;
+    setupColumns();
+    while (state.rendered < Math.min(shown, state.list.length)) appendBatch();
+  }
+}
+
 function setupEvents() {
   setupReferenceTools();
   setupReferenceUpgrades();
@@ -2971,7 +2990,7 @@ function setupEvents() {
     resetFilters();
   });
   elements.filterOpen.addEventListener("click",openFilters);
-  elements.filterClose.addEventListener("click",()=>closeFilters(false));
+  elements.filterClose.addEventListener("click",()=>wideFilters.matches ? setSidebarCollapsed(true) : closeFilters(false));
 
   elements.wall.addEventListener("click", (event) => {
     const target = event.target.closest("[data-action]");
@@ -2999,15 +3018,7 @@ function setupEvents() {
     if (window.innerWidth === lastWidth) return;
     lastWidth = window.innerWidth;
     window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => {
-      if(state.study||filterDraft)return;
-      finishDesk();
-      if (state.view !== "brands" && state.view !== "colors" && state.rows.length) {
-        const shown = state.rendered;
-        setupColumns();
-        while (state.rendered < Math.min(shown,state.list.length)) appendBatch();
-      }
-    }, 180);
+    resizeTimer = window.setTimeout(fitResults, 180);
   });
 
   document.getElementById("sel-heart").addEventListener("click", () => {

@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/fill/style.css">
   <link rel="stylesheet" href="app.css?v=24">
   <link rel="stylesheet" href="reference-workspace.css?v=24">
-  <link rel="stylesheet" href="edition.css?v=28">
+  <link rel="stylesheet" href="edition.css?v=29">
   <link rel="preload" as="fetch" href="catalog/manifest.json?v=26" crossorigin>
 </head>
 <body>
@@ -61,6 +61,7 @@
     <aside role="dialog" aria-modal="true" id="filter-panel" inert class="filter-panel" aria-label="필터">
       <div class="panel-head">
         <h2>탐색 필터</h2>
+        <button id="filter-clear" type="button" class="bare" title="검색과 상세 필터 초기화" hidden>초기화</button>
         <button id="filter-close" class="icon-button panel-close" type="button" aria-label="필터 닫기"><i class="ph ph-x" aria-hidden="true"></i></button>
       </div>
       <nav id="collection-nav" class="collection-nav" aria-label="레퍼런스 컬렉션">
@@ -75,7 +76,12 @@
         <label class="archive-year"><i class="ph ph-calendar-blank" aria-hidden="true"></i><span class="visually-hidden">선정 연도</span><select id="collection-year"><option value="all">모든 연도</option></select></label>
         <a href="https://www.gdweb.co.kr/" target="_blank" rel="noopener noreferrer" class="archive-source">선정 출처 <i class="ph ph-arrow-up-right" aria-hidden="true"></i></a>
       </div>
-<div class="panel-options" id="panel-options"></div>
+      <section class="facet category-facet" aria-labelledby="category-title">
+        <h3 id="category-title">업종 <small id="category-total"></small></h3>
+        <div id="category-chips" class="cat-list"></div>
+      </section>
+      <div id="facets"></div>
+      <div class="panel-options" id="panel-options"></div>
       <section class="summary-panel" aria-labelledby="summary-scope">
         <div class="summary-heading"><span class="summary-dot" aria-hidden="true"></span><h3 id="summary-scope">전체 라이브러리</h3></div>
         <p id="summary-filter-note" class="summary-filter-note">전체 기록 기준</p>
@@ -83,11 +89,7 @@
         <p id="summary-footnote" class="summary-footnote"></p>
         <button id="summary-materials" type="button">소재가 있는 사이트 보기 <i class="ph ph-arrow-up-right" aria-hidden="true"></i></button>
       </section>
-      <section class="facet category-facet" aria-labelledby="category-title">
-        <h3 id="category-title">업종</h3>
-        <div id="category-chips" class="cat-list"></div>
-      </section>
-      <div id="facets"></div><div class="apply-row"><button class="text-button" id="panel-reset">초기화</button><button class="primary-button" aria-live="polite" id="panel-apply">결과 보기</button></div>
+      <div class="apply-row"><button class="text-button" id="panel-reset">초기화</button><button class="primary-button" aria-live="polite" id="panel-apply">결과 보기</button></div>
     </aside>
 
     <main id="library" class="library" tabindex="-1">
@@ -127,6 +129,7 @@
         </div>
       </div>
 
+      <div id="quick-categories" role="group" aria-label="업종 빠른 선택" hidden></div>
       <div class="result-bar">
         <div class="result-main">
           <button aria-controls="filter-panel" aria-expanded="false" id="filter-open" class="quiet-button filter-open" type="button"><i class="ph ph-sliders-horizontal" aria-hidden="true"></i>필터 <strong id="filter-badge" hidden></strong></button>
@@ -368,7 +371,7 @@
   <script src="reference-view.js?v=27" defer></script>
   <script src="reference-boards.js?v=27" defer></script>
   <script src="reference-upgrades.js?v=29" defer></script>
-  <script src="reference-tools.js?v=27" defer></script>
-  <script src="app.js?v=27" defer></script>
+  <script src="reference-tools.js?v=28" defer></script>
+  <script src="app.js?v=28" defer></script>
 </body>
 </html>

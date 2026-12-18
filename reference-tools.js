@@ -37,13 +37,14 @@ async function openRecentReferences() {
 }
 
 let filterDraft=null,composing=false,typingSearch=false,selecting=false;
+let wideFilters;
 function studio(title){
   const d=$('#studio-dialog'),box=$('#studio-content');box.replaceChildren();$('#studio-title').textContent=title;
   if(!d.open)d.showModal();box.scrollTop=0;return box;
 }
 function closeStudio(){$('#studio-dialog').close()}
 function rememberFocus(){
-  const el=document.activeElement,scope=el?.closest('#filter-panel,#kind-tabs,#sub-chips,#board-tabs,#active-filters,#quick-presets,#feed-tools');
+  const el=document.activeElement,scope=el?.closest('#filter-panel,#kind-tabs,#sub-chips,#board-tabs,#active-filters,#quick-presets,#quick-categories,#feed-tools');
   if(!scope)return ()=>{};
   const key=e=>e.id||e.title||e.getAttribute('aria-label')||e.textContent.trim().replace(/[0-9,]+$/,'').trim();
   const id=key(el),pos=scope.scrollTop;
@@ -75,7 +76,11 @@ function renderReferenceTools(){
   if(!saved)toggle('관심 브랜드','following',state.following);
   if(state.view==='brands')toggle('자료 없는 회사 포함','includeEmpty',state.includeEmpty);
   if(state.view!=='colors')toggle('해상도 미확인 포함','unknown',state.unknown);
-  toggle('데이터 절약','lite',studioPrefs.lite,()=>{studioPrefs.lite=!studioPrefs.lite;previewFilters({})});
+  toggle('데이터 절약','lite',studioPrefs.lite,()=>{
+    studioPrefs.lite=!studioPrefs.lite;
+    if(filterDraft)return previewFilters({});
+    saveStudio();render({keepScroll:true});
+  });
   options.append(make('p','','데이터 절약 시 외부 미리보기와 다음 이미지 미리 읽기를 중단합니다.'));
   if(state.view!=='colors'&&state.collection!=='feed'){
     options.append(make('h3','','사용 목적'),make('p','','버튼과 요소의 문구로 분류합니다.'));
@@ -94,7 +99,34 @@ function switchView(view){
 function showWholeBrand(row){
   elements.brandDialog.close();state.visual=null;setFilter({...structuredClone(DEFAULT_FILTERS),brand:row.slug});
 }
+function syncFilterLayout(){
+  const desktop=wideFilters.matches;
+  const pinned=desktop&&!studioPrefs.filtersCollapsed&&!state.study;
+  const panel=elements.filterPanel;
+  document.body.classList.toggle('filters-pinned',pinned);
+  if(desktop){
+    panel.removeAttribute('role');
+    panel.removeAttribute('aria-modal');
+  }else{
+    panel.setAttribute('role','dialog');
+    panel.setAttribute('aria-modal','true');
+  }
+  panel.inert=!pinned&&!filterDraft;
+  elements.filterOpen.setAttribute('aria-expanded',String(!panel.inert));
+  const closeLabel=desktop?'필터 접기':'필터 닫기';
+  elements.filterClose.setAttribute('aria-label',closeLabel);
+  elements.filterClose.title=closeLabel;
+  $('#filter-clear').hidden=!pinned||$('#reset-visible').hidden;
+}
+function setSidebarCollapsed(collapsed){
+  studioPrefs.filtersCollapsed=collapsed;
+  saveStudio();
+  syncFilterLayout();
+  fitResults();
+  (collapsed?elements.filterOpen:elements.filterClose).focus({preventScroll:true});
+}
 function openFilters(){
+  if(wideFilters.matches)return setSidebarCollapsed(false);
   if(filterDraft)return;
   filterDraft={filters:Object.fromEntries(Object.keys(DEFAULT_FILTERS).map(k=>[k,structuredClone(state[k])])),visual:state.visual,lite:studioPrefs.lite};
   document.body.classList.add('filters-open');$('#filter-scrim').hidden=false;
@@ -144,6 +176,7 @@ function renderDesk(){
   const note=$('#scope-note');note.hidden=daily||!(saved||colors||state.collection==='gdweb'||state.q||state.visual);
   note.textContent=saved?'개인 메모와 저장한 검색은 이 브라우저에 보관합니다.':colors?'대표색을 확인한 회사만 표시합니다.':state.visual?'이 기기에서만 분석했습니다. 색과 밝기 배치가 가까운 순서입니다.':state.collection==='gdweb'?'선정 기록은 원본 연결 상태에 따라 미리보기만 제공될 수 있습니다.':'회사명 · 요소 문구 · 태그 · 화면 글자 '+Object.keys(catalogRuntime.manifest.ocr||{}).length+'장';
   $('#reset-visible').hidden=!(state.q||state.brand||activeFilterCount()||state.kind!=='all'||(daily?state.feedSource||state.feedDays||state.freshOnly:state.collection!=='all')||state.visual||state.unseen||state.sort!==(daily?'recent':'recommended'));
+  syncFilterLayout();
   const quick=$('#quick-presets');quick.replaceChildren();quick.hidden=saved||colors||daily||(!state.q&&state.kind==='all');
   if(!quick.hidden)for(const [label,patch] of [['첫 화면',{...kindPatch('layout'),parts:['hero']}],['입력 폼',{...kindPatch('layout'),parts:['form']}],['버튼',kindPatch('button')],['모바일',{devices:['mobile']}],['PC',{devices:['desktop']}]]){
     const active=(patch.devices&&currentIntent().tokens.some(([k,v])=>k==='variant'&&v===patch.devices[0]))||Object.entries(patch).every(([k,v])=>JSON.stringify(state[k])===JSON.stringify(v));
@@ -155,7 +188,7 @@ function finishDesk(){
   const row=elements.kindTabs,more=$('#all-types');
   more.hidden=row.scrollWidth<=row.clientWidth+1&&!row.classList.contains('expanded');
   const active=row.querySelector('[aria-pressed=true]');
-  if(active&&!row.classList.contains('expanded'))row.scrollLeft=Math.max(0,active.offsetLeft-row.offsetLeft-row.clientWidth/2);
+  if(active&&!row.classList.contains('expanded'))row.scrollLeft=Math.max(0,active.offsetLeft+(active.offsetWidth-row.clientWidth)/2);
 }
 function setupDesk(){
   let timer;
@@ -187,6 +220,14 @@ function setupDesk(){
   };
 }
 function setupReferenceTools(){
+  wideFilters=window.matchMedia('(min-width: 981px)');
+  wideFilters.addEventListener('change',()=>{
+    const inPanel=elements.filterPanel.contains(document.activeElement);
+    if(filterDraft)closeFilters(false);
+    syncFilterLayout();
+    if(inPanel)(elements.filterPanel.inert?elements.filterOpen:elements.filterClose).focus({preventScroll:true});
+  });
+  $('#filter-clear').onclick=resetFilters;
   $('#filter-scrim').onclick=()=>closeFilters(false);
   $('#panel-apply').onclick=()=>closeFilters(true);
   $('#panel-reset').onclick=()=>previewFilters({...structuredClone(DEFAULT_FILTERS),view:state.view,board:state.board,visual:null,...(state.collection==='feed'?{collection:'feed',sort:'recent'}:{})});

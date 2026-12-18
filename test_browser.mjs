@@ -27,6 +27,40 @@ const open=async (page,query='')=>{
   assert.equal(await page.locator('#catalog-notice').isVisible(),false);
 };
 try {
+  await scenario('desktop-filters',async p=>{
+    await open(p,'?view=brands&kind=photo&cat=뷰티_코스메틱');
+    const panel=p.locator('#filter-panel');
+    const fashion=panel.locator('.cat-row').filter({hasText:'패션·의류'});
+    assert(await panel.isVisible());
+    assert.equal(await panel.getAttribute('aria-modal'),null);
+    assert.equal(await p.locator('#filter-open').isVisible(),false);
+    assert(await p.locator('#kind-tabs').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await fashion.click();
+    await p.waitForURL(url=>url.searchParams.get('cat')?.includes('패션_의류'));
+    assert.equal(await panel.locator('.cat-row[aria-pressed=true]').count(),2);
+    assert(await fashion.evaluate(el=>el===document.activeElement));
+    assert.equal(await p.locator('#library').evaluate(el=>el.inert),false);
+    await p.click('#filter-close');
+    await p.reload();
+    await p.locator('.brand-card').first().waitFor();
+    assert.equal(await panel.isVisible(),false);
+    await p.click('#filter-open');
+    assert(await panel.isVisible());
+    await p.click('#filter-clear');
+    await p.waitForURL(url=>!url.searchParams.has('cat')&&!url.searchParams.has('kind'));
+    assert(await panel.isVisible());
+  },1048);
+  await scenario('quick-categories',async p=>{
+    await open(p,'?view=brands&kind=layout&cat=패션_의류');
+    await p.locator('#quick-categories button').filter({hasText:'뷰티·코스메틱'}).click();
+    await p.waitForURL(url=>url.searchParams.get('cat')?.includes('뷰티_코스메틱'));
+    assert.equal(await p.locator('#quick-categories [aria-pressed=true]').count(),2);
+    assert.equal(await p.locator('#filter-panel').isVisible(),false);
+    await p.click('#filter-open');
+    await p.setViewportSize({width:1100,height:844});
+    await p.locator('#filter-scrim').waitFor({state:'hidden'});
+    assert(await p.evaluate(()=>!document.querySelector('#library[inert],#filter-panel[inert],.deck[inert]')));
+  },390);
   await scenario('search-and-draft',async p=>{
     await open(p);
     await p.fill('#search','금융 모바일 버튼');
@@ -43,7 +77,7 @@ try {
     assert.equal(await p.innerText('#result-count'),count);
     await open(p,'?collection=brands&cat=금융&kind=button&device=mobile');
     assert.match(await p.innerText('#result-count'),/^46개/);
-  });
+  },820);
   for(const kind of ['button','icon'])await scenario('company-'+kind,async p=>{
     await open(p,'?view=brands&kind='+kind);
     const preview=p.locator('.brand-card .card-preview').first();
